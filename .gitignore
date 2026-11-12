@@ -1,0 +1,44 @@
+# eclipse
+bin
+*.launch
+.settings
+.metadata
+.classpath
+.project
+
+# idea
+out
+*.ipr
+*.iws
+*.iml
+.idea
+
+# gradle
+build
+.gradle
+
+# other
+eclipse
+run
+run-data
+
+# Forge MDK 遗留
+forge*changelog.txt
+
+# ---- 本项目 ----
+# 第三方依赖 jar（别人的 mod，不能随仓库分发）；取证见 docs/versions.md
+libs/*.jar
+!libs/README.txt
+# 自己打的 mod jar：走 Release / 本地 jar 目录，不进仓库
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+# 日志 / 崩溃报告
+logs/
+crash-reports/
+*.log
+.mixin.out/
+# 参考源码与临时素材
+reference/
+.tmp/
+# checker 的临时产物
+art/_preview_*.png
