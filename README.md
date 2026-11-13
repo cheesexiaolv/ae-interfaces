@@ -12,18 +12,20 @@
 | mod id | `ae_interport` |
 | 包名 | `com.cheesexiaolv.aeinterport` |
 | 许可 | LGPL-3.0 + `NOTICE.txt`（与工作区内其它 AE2 附属一致） |
-| 目标线 | 1.19.2（Forge 43）/ 1.20.1（Forge 47）/ 1.21.1（NeoForge 21.1） |
+| 目标线 | **首发 1.21.1（NeoForge 21.1，AE2 19.2.18）**；后置 1.20.1（Forge 47）/ 1.19.2（Forge 43） |
 | 交付 | `D:\MC_mod\jar\ae-interport\ae_interport-<mcver>-<ver>.jar` |
 
-> 名称是可改的最后窗口：此刻仓库里没有代码、没有存档，改 modid 的代价接近 0。
+> 名称是可改的最后窗口：此刻仓库里没有代码、没有存档，改 modid 的代价接近 0。中文显示名暂定「跨网络 IO 端口」（备选「网络间 IO 端口」）。
 
 ## 文档
 
 | 文件 | 内容 |
 |---|---|
-| [docs/design.md](docs/design.md) | 功能定位、三条候选实现路线（含直读证据）、语义规格草案、待验证清单 V1… |
-| [docs/versions.md](docs/versions.md) | 三条线的钉死版本矩阵（本机实测可构建的那一套）与本机依赖放置法 |
-| [docs/decisions.md](docs/decisions.md) | ADR 记录（已定 / 待定） |
+| [docs/spec.md](docs/spec.md) | **需求规格 v0.2**：方块形态、两个连接面、方向切换、9 列×N 行配置槽三参数（标记物品 / 源网保留下限 / 端口缓存上限）、守恒要求、未决问题 |
+| [docs/design.md](docs/design.md) | 机制与架构：原版 IO 端口直读、跨网三方案、**§8 性能与开销约束**、**§9 缓存架构（推 vs 拉）**、待验证清单 V1–V12 |
+| [docs/versions.md](docs/versions.md) | 三条线钉死矩阵 + 实测环境（AQS 0.2.6）+ 本机依赖放置法 |
+| [docs/decisions.md](docs/decisions.md) | ADR（D-001…D-012） |
+| [docs/backlog.md](docs/backlog.md) | 未来功能（主动弹出/拉取的 ME 接口等），**不进 v1** |
 | `PLAN.md` | 尚未创建：进入实现前由方案阶段（A）产出，B/C/D 共用 |
 
 ## 目录约定（沿用本工作区惯例）

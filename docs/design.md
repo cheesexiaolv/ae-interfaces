@@ -89,14 +89,84 @@ AE2 的"网络"是 `IGrid`。任何经由网格连接设备相邻相连的两件
 | V1 | 同一 host 内两个 `IGridNode` 是否会被 AE2 自动互连 | 1.19.2 写最小实验方块 + 日志打印两个 grid 的 `Object` 身份/节点数 | 方案 A 的可行性（**最高优先**） |
 | V2 | 第二个 node 的创建入口与 flags 设置签名 | 直读 `reference\AE2-1.19.2-12.9.9` 的 `IGridHelper`/`GridHelper`/`AENetworkBlockEntity` | 方案 A 实现 |
 | V3 | 1.19.2 vs 1.20.1 vs 1.21.1 的 `MEStorage` 抽取/插入签名差异（`extract`/`insert` 参数、`Actionable`、`IActionSource`） | 三个版本的 `MEStorage` 源码对照 | 三线代码统一抽象 |
-| V4 | `TickRates.IOPort` 实际值 | 直读 `appeng\core\settings\TickRates` | 速率定标 |
+| V4 | `TickRates.IOPort` 实际值 | ~~待查~~ **已核 2026-11-13**：`IOPort(1, 5)`（`TickRates.java:37` 1.19.2 / `:11` 1.21.1） | 速率定标 |
 | V5 | 频道缺失时的行为 | 实测 | 语义表"频道"行 |
 | V6 | 过滤卡/模糊卡在 1.21.1（AE2 19.x）是否仍存在同名 API | 三版本源码对照 | v1 过滤功能范围 |
-| V7 | 是否已有 mod 做同一件事（撞名/撞功能） | CF + Modrinth 搜索 "ME 网络桥 / inter-network item transfer" | 命名与差异化说明 |
+| V7 | 是否已有 mod 做同一件事（撞名/撞功能） | ~~CF + Modrinth 搜索~~ **已初筛 2026-11-13**：AQS 0.2.6 的 15 个 AE2 附属逐个读 `mods.toml` 描述，无同类设备 | 命名与差异化说明 |
+| V8 | 能量计费系数默认值（`PowerMultiplier.CONFIG`） | 读 AE2 配置类 + 实测搬 1000 个物品看耗电 | 速率/耗电标注 |
+| V9 | 缓存区实现：1.21.1 的 `InternalInventory` / `AppEngInternalInventory` 形态，与 1.19.2 的差异 | 三线源码对照 | 缓存落地 |
+| V10 | **挂载生命周期**：`IStorageProvider.mountInventories` 在 chunk 卸载 / 设备拆除 / 区块重载 / 网络 boot 时的正确卸载时序 | 实验方块 + 日志，反复卸载/重载 | 若采用"拉"模式，这是最高风险项（幽灵存储 = 物品不守恒） |
+| V11 | `IStorageMounts` / `IStorageProvider` 在 1.19.2（AE2 12.9.9）的等价入口 | 直读 `reference\AE2-1.19.2-12.9.9` 的 `api\storage` | 三线能否共用同一套缓存挂载代码 |
+| V12 | 方块 GUI 的样式 JSON / 数字输入控件，参考 ae2cs、ae2lt、Mekanism 的做法 | 读 `AQS 0.2.6\mods` 里这三个 jar 的屏幕类与样式 JSON | UI 工作量估算 |
 
 ## 7. v1 明确不做
 
 - 流体 / 能量 / 气体（只物品）。
 - 跨维度、无线、远距离（那是方案 B 的形态）。
 - 无线终端、AE2WTLib（WUT）融合、Jade/JEI 深度集成（先保证"能跑"）。
-- 1.19.2 之外的线在 v1 代码成型后再开分支（见 `docs/decisions.md` D-003）。
+- 1.19.2 / 1.20.1 两条线在 1.21.1 代码成型后再开分支（见 `docs/decisions.md` D-003）。
+
+---
+
+## 8. 性能与开销约束（2026-11-13 补，口径：AE2 19.2.x 源码 + 1.19.2 对照）
+
+先把**吞吐**和**开销**分开，两者常被混为一谈：
+
+- **吞吐**（每秒搬多少物品）由 `速度卡 × 操作间隔` 决定：每次操作 256 单位（物品 = 1 单位），间隔 1–5 tick 自适应（`TickRates.IOPort(1,5)`）。3 张速度卡的理论上限 ≈ **2048 物品/tick ≈ 40960/s**。
+- **开销**（每 tick 吃多少服务器时间）由"**每 tick 对两张网的存储服务做了几次穿越**"决定，与物品数量无关。
+
+### 8.1 逐项开销
+
+| 项 | 量级 | 依据 | 对策 |
+|---|---|---|---|
+| 空载 | **0** | 无活即 `sleepDevice`（`TickManagerService.java:100-104,122-134`） | 保持 |
+| 每次搬运 | **3 次存储穿越**（模拟插 → 抽 → 真插） | 原版循环结构 `IOPortBlockEntity.java:343-373` / 1.21.1 `:296-313` | 见 §8.3 |
+| 目标网 insert | **O(存储提供者数)**，按优先级升序试 | `NetworkStorage.java:73`（1.21.1） | 只能限次 |
+| 源网 extract | 同样 O(提供者数)（原版源是元件，便宜一倍） | 同上 | 记住"上次成功的 key" |
+| 库存枚举 | 全量快照 = **O(提供者 × 种类)** | `StorageService.java:150-157` 懒重建 → `:68-79` 全量走 | **别每 tick 拉快照** |
+| 每 tick 双 node tick | 每 node 一个 `TickTracker`，逐节点记账 | `TickManagerService.java:30-33` | **只在一个 node 注册 `IGridTickable`** |
+| 客户端同步 | 每 tick `markForUpdate` = 每 tick 发包 | 原版只在状态**翻转**时置脏（`readFromStream` 返回 `ret`，`IOPortBlockEntity.java:136-145`） | 严格照原版 |
+| TickManager 预算 | **无时间预算**，`tickQueue` 是 `while` 死循环跑完所有到期 node | `TickManagerService.java:72-109` | 限流必须自己写 |
+
+### 8.2 三个会把开销放大一个数量级的陷阱
+
+1. **每 tick 拉全量库存快照**：`getCachedInventory()` 发现脏就**立刻全量重建**（`StorageService.java:150-157`）。网内没有 watcher 时，我们第一口访问就要付一次 O(提供者 × 种类)；有 watcher 时是白蹭。⇒ 候选 key 列表**低频刷新或按需探测**。
+2. **双向来回弹**：同一物品 A→B 又被 B→A 送回，永不收敛 —— 2N 次穿越 + 全额耗电 + 两张网被推着刷新。
+3. **每 tick 发包**：客户端 CPU 与带宽比服务端计算更贵。
+
+### 8.3 限额清单（要写进 v1 实现规范）
+
+1. 每 tick 最多 **N 次存储穿越**（默认 8，每张速度卡 ×2，上限 64）——把"速率"绑在真实成本上。
+2. 每 key 每 tick 最多一次往返；多 key **轮转起点**，消掉"排前面的先吃配额"造成的饥饿（原版缺陷，`:343-373`）。
+3. 候选 key 快照 **5 tick 刷一次**（无 watcher 的网才需要）。
+4. **只在一个 node 注册 `IGridTickable`**；两个 node 都 `REQUIRE_CHANNEL`。
+5. 状态**只在翻转时** `markForUpdate`。
+6. 双向模式（v2）加方向仲裁：同物品同 tick 只允许一个方向胜出。
+7. **不挂 `IStorageWatcher`**：挂了会强制目标网每 tick 全量刷新（`StorageService.java:59-66`），等于给别人加负重。
+
+### 8.4 结论
+
+人类尺度（1–3 台设备、每网十几个存储提供者、单向下）每台约占 tick 的 **0.03–0.3%**（推算，未实测）；只有"满速 × 多台 × 双向 × 巨型网"叠加时才需要担心。**开销的变量是"两张网多大"，不是"设备几台"。**
+
+---
+
+## 9. 缓存架构：推 vs 拉（2026-11-13 修订）
+
+用户需求是"物品先抽进端口缓存，再输出到 B 网"（`spec.md` §1），即**推**模式。但工程上还有一条几乎零开销的路，先把两者写清楚：
+
+| | 推（P） | 拉（L） |
+|---|---|---|
+| 数据流 | 我们每 tick 从缓存往 B 网 insert | 把缓存区 `mount` 成 B 网自己的存储，B 要用时来取 |
+| 每 tick 成本 | 每活跃 key 1 次 insert 遍历（缓存里已有货，可跳过 simulate） | **稳态 0**，只有 B 真的取时才走一次 |
+| 扩展点 | 无（纯 API 调用） | `IStorageProvider.mountInventories(IStorageMounts)`，`IStorageMounts.mount(MEStorage, priority)`（1.21.1 `appeng/api/storage/`） |
+| B 网能看到什么 | 什么都看不到（物品在我们块里） | 缓存里那点货（容量有限、可白名单）——**仍看不到 A 网库存** |
+| 优先级旋钮 | 无 | `NetworkStorage` 插入按优先级升序（`:73`）、抽取按降序（`:148`）⇒ 挂高优先级 = B 优先从缓存取（"丝滑/暖机"）；挂低 = 备胎 |
+| 主要风险 | 速率与饥饿（§8.3） | **挂载生命周期**：卸载不干净 = 幽灵存储 = 物品不守恒（V10） |
+
+**决定**：v1 走 **P（推）**，与用户描述一致、实现面最小；但缓存区从第一天就设计成"一个可被 mount 的 `MEStorage` 实现"，将来加 L 模式只是多一个开关，不改数据结构。
+
+**必须一次做对的守恒项**（P/L 都适用）：
+1. 拆方块 → 缓存物品**全部掉落**（原版做法：`IOPortBlockEntity.java:393-400` `addAdditionalDrops`）。
+2. 卸载/重载 → 缓存 + 三参数完整 NBT。
+3. L 模式下严格跟随节点状态刷新挂载（`IStorageProvider.requestUpdate(IManagedGridNode)`），**禁止跨 level 挂载、禁止挂给自己所在的网**。
+4. 缓存区对目标网**只出不进**（`insert` 返回 0），否则 B 反向白嫖；要反向就开第二个缓存区。
