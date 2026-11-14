@@ -5,6 +5,7 @@ import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
 import appeng.menu.slot.FakeSlot;
+import appeng.menu.slot.RestrictedInputSlot;
 import com.cheesexiaolv.aeinterfaces.BlockEntities.InterportBlockEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
@@ -39,6 +40,12 @@ public class InterportMenu extends AEBaseMenu {
             var configInv = port.getConfigInventory();
             for (int i = 0; i < InterportBlockEntity.SLOTS; i++) {
                 this.addSlot(new FakeSlot(configInv, i), SlotSemantics.CONFIG);
+            }
+            // 升级槽：速度卡 ×3
+            var upgrades = port.getUpgrades();
+            for (int i = 0; i < upgrades.size(); i++) {
+                this.addSlot(new RestrictedInputSlot(RestrictedInputSlot.PlacableItemType.UPGRADES, upgrades, i),
+                        SlotSemantics.UPGRADE);
             }
         }
 

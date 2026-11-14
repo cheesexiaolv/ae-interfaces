@@ -76,9 +76,9 @@ public class InterportScreen extends AEBaseScreen<InterportMenu> {
 
             String dir = port.isClientBtoA() ? "B->A" : "A->B";
             g.drawString(this.font, "方向 " + dir + " · 缓存 " + port.clientBuffered(idx),
-                    8, textY, 0xFFE0E0E0, false);
+                    8, textY, 0xFF404040, false);
             g.drawString(this.font, "K=" + port.getSlotKeep(idx) + "  C=" + port.getSlotCap(idx)
-                    + "  (滚轮=K, Shift+滚轮=C)", 8, textY + 11, 0xFFFFD37F, false);
+                    + "  (滚轮=K, Shift+滚轮=C)", 8, textY + 11, 0xFF1A5C1A, false);
         }
     }
 

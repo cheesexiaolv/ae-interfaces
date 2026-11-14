@@ -13,6 +13,11 @@
       "left": 8,
       "top": 20,
       "grid": "BREAK_AFTER_9COLS"
+    },
+    "UPGRADE": {
+      "left": 114,
+      "top": 44,
+      "grid": "HORIZONTAL"
     }
   }
 }

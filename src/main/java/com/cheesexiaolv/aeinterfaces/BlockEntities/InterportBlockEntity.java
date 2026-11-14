@@ -62,7 +62,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * </ol>
  */
 public class InterportBlockEntity extends AENetworkedBlockEntity implements INetworkToolAware, IGridTickable,
-        InternalInventoryHost {
+        InternalInventoryHost, appeng.api.upgrades.IUpgradeableObject {
 
     /** 配置槽数量（9 列 × 1 行，用户 2026-11-13 定）。 */
     public static final int SLOTS = 9;
@@ -88,6 +88,10 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
 
     /** 界面用的 9 个配置槽（真实物品槽，AE2 的 FakeSlot 负责"点一下不放物品"的假槽语义）。 */
     private final AppEngInternalInventory configInv = new AppEngInternalInventory(this, SLOTS, 1);
+    /** 升级槽：速度卡 ×3（每张让每 tick 预算翻倍，对齐原版 IO 端口的 ×2/×4/×8）。 */
+    private final appeng.api.upgrades.IUpgradeInventory upgrades =
+            appeng.api.upgrades.UpgradeInventories.forMachine(
+                    com.cheesexiaolv.aeinterfaces.Init.ModBlocks.INTERPORT.get(), 3, this::saveChanges);
     /** 防重入：把 slotKeys 同步进 configInv 时不要反过来又触发 onChangeInventory。 */
     private boolean syncingConfigInv;
 
@@ -124,6 +128,40 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
 
     public AppEngInternalInventory getConfigInventory() {
         return this.configInv;
+    }
+
+    @Override
+    public appeng.api.upgrades.IUpgradeInventory getUpgrades() {
+        return this.upgrades;
+    }
+
+    /** 每 tick 预算：基础 256 × 速度卡倍率（0/1/2/3 张 → ×1/×2/×4/×8）。 */
+    private long rateBudget() {
+        int cards = Math.min(3, this.upgrades.getInstalledUpgrades(appeng.core.definitions.AEItems.SPEED_CARD));
+        return RATE_BASE << cards;
+    }
+
+    /** 守恒：拆方块时把升级卡 + 缓存里的物品全部掉出来（spec.md §2.2 硬要求）。 */
+    @Override
+    public void addAdditionalDrops(net.minecraft.world.level.Level level, BlockPos pos,
+            java.util.List<ItemStack> drops) {
+        super.addAdditionalDrops(level, pos, drops);
+        for (ItemStack stack : this.upgrades) {
+            if (!stack.isEmpty()) {
+                drops.add(stack);
+            }
+        }
+        for (int i = 0; i < SLOTS; i++) {
+            long amount = this.slotBuffered[i];
+            if (this.slotKeys[i] instanceof AEItemKey itemKey && amount > 0) {
+                long remaining = amount;
+                while (remaining > 0) {
+                    int chunk = (int) Math.min(remaining, 64);
+                    drops.add(itemKey.toStack(chunk));
+                    remaining -= chunk;
+                }
+            }
+        }
     }
 
     // ---- InternalInventoryHost ----
@@ -257,6 +295,7 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
     public void saveAdditional(CompoundTag data, HolderLookup.Provider registries) {
         super.saveAdditional(data, registries);
         this.nodeB.saveToNBT(data);
+        this.upgrades.writeToNBT(data, "upgrades", registries);
 
         data.putString("dir", this.direction.name());
         for (int i = 0; i < SLOTS; i++) {
@@ -275,6 +314,7 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
     public void loadTag(CompoundTag data, HolderLookup.Provider registries) {
         super.loadTag(data, registries);
         this.nodeB.loadFromNBT(data);
+        this.upgrades.readFromNBT(data, "upgrades", registries);
 
         if (data.contains("dir")) {
             try {
@@ -364,7 +404,7 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
         var targetEnergy = targetGrid.getEnergyService();
         var cachedSource = sourceGrid.getStorageService().getCachedInventory();
 
-        long budget = RATE_BASE;
+        long budget = this.rateBudget();
         boolean moved = false;
 
         for (int step = 0; step < SLOTS && budget > 0; step++) {
