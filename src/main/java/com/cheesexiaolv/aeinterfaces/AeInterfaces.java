@@ -5,6 +5,8 @@ import com.cheesexiaolv.aeinterfaces.Init.ModBlockEntities;
 import com.cheesexiaolv.aeinterfaces.Init.ModBlocks;
 import com.cheesexiaolv.aeinterfaces.Init.ModItems;
 import com.cheesexiaolv.aeinterfaces.command.InterportCommands;
+import com.cheesexiaolv.aeinterfaces.menu.InterportMenu;
+import java.util.Objects;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -45,6 +47,10 @@ public class AeInterfaces {
                     .build());
 
     public AeInterfaces(IEventBus modEventBus, ModContainer modContainer) {
+        // 触发 InterportMenu 的静态初始化：MenuTypeBuilder.build(id) 会自己把 MenuType 注册进 ae2: 命名空间
+        // （AGENTS.md §2.8：不要再挂 DeferredRegister<MenuType<?>>，否则 registered twice）。
+        Objects.requireNonNull(InterportMenu.TYPE, "interport menu type");
+
         ModBlocks.BLOCKS.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         ModBlockEntities.BLOCK_ENTITIES.register(modEventBus);

@@ -27,9 +27,12 @@ import com.cheesexiaolv.aeinterfaces.Init.ModBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
@@ -86,6 +89,10 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
     private final long[] slotCap = new long[SLOTS];
     /** 槽位里当前缓存了多少（单位 = 该 key 的操作单位）。 */
     private final long[] slotBuffered = new long[SLOTS];
+    /** 客户端缓存（只用于界面显示，服务端不同步时的兜底）。 */
+    private final ItemStack[] clientStacks = new ItemStack[SLOTS];
+    private final long[] clientBuffered = new long[SLOTS];
+    private boolean clientBtoA;
     private TransferDirection direction = TransferDirection.A_TO_B;
     private int roundRobin;
     private int lastLoggedBudget = -1;
@@ -98,6 +105,11 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
 
     public InterportBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
+        // ⚠️ AE2 的「网络状态」界面（控制器 / 网络工具，见 NetworkStatus#getKey）用
+        // IGridNode#getVisualRepresentation 给每台机器配图标；它来自 AEBaseBlockEntity 的
+        // REPRESENTATIVE_ITEMS 表，而附属的 BE 类型不在表里 → 默认 AIR → 该机器会被**静默跳过**，
+        // 表现为"频道扣了，但控制器里看不到这台机器"。这里显式补上。
+        this.getMainNode().setVisualRepresentation(new ItemStack(com.cheesexiaolv.aeinterfaces.Init.ModBlocks.INTERPORT.get()));
         // 只在主节点（A 侧）注册 tickable：两个节点都注册会被两张网各 tick 一次（design.md §8.3 第 4 条）。
         this.getMainNode().addService(IGridTickable.class, this);
     }
@@ -169,7 +181,7 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
         super.onReady();
 
         this.nodeB.setExposedOnSides(EnumSet.of(this.sideB()));
-        this.nodeB.setVisualRepresentation(this.getItemFromBlockEntity());
+        this.nodeB.setVisualRepresentation(new ItemStack(com.cheesexiaolv.aeinterfaces.Init.ModBlocks.INTERPORT.get()));
         this.nodeB.create(this.getLevel(), this.worldPosition);
 
         AeInterfaces.LOGGER.info("[ae_interfaces] ready @{}: A={} B={} mainNode={} nodeB={}",
@@ -356,18 +368,21 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
     public void setDirection(TransferDirection direction) {
         this.direction = direction;
         this.saveChanges();
+        this.markForUpdate();
     }
 
     public void setSlotItem(int slot, @Nullable AEKey key) {
         this.slotKeys[slot] = key;
         this.slotBuffered[slot] = 0;
         this.saveChanges();
+        this.markForUpdate();
         this.getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
     }
 
     public void setSlotKeep(int slot, long keep) {
         this.slotKeep[slot] = Math.max(0, keep);
         this.saveChanges();
+        this.markForUpdate();
     }
 
     public void setSlotCap(int slot, long cap) {
@@ -376,6 +391,7 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
             this.slotBuffered[slot] = this.slotCap[slot];
         }
         this.saveChanges();
+        this.markForUpdate();
     }
 
     public void clearSlot(int slot) {
@@ -384,6 +400,7 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
         this.slotCap[slot] = 0;
         this.slotBuffered[slot] = 0;
         this.saveChanges();
+        this.markForUpdate();
     }
 
     public AEKey getSlotItem(int slot) {
@@ -400,6 +417,71 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
 
     public long getSlotBuffered(int slot) {
         return this.slotBuffered[slot];
+    }
+
+    // ------------------------------------------------------------------ 客户端同步（界面用）
+
+    @Override
+    protected void writeToStream(RegistryFriendlyByteBuf data) {
+        super.writeToStream(data);
+        data.writeBoolean(this.direction == TransferDirection.B_TO_A);
+        for (int i = 0; i < SLOTS; i++) {
+            String id = "";
+            if (this.slotKeys[i] instanceof AEItemKey itemKey) {
+                ResourceLocation key = BuiltInRegistries.ITEM.getKey(itemKey.getItem());
+                id = key == null ? "" : key.toString();
+            }
+            data.writeUtf(id);
+            data.writeLong(this.slotKeep[i]);
+            data.writeLong(this.slotCap[i]);
+            data.writeLong(this.slotBuffered[i]);
+        }
+    }
+
+    @Override
+    protected boolean readFromStream(RegistryFriendlyByteBuf data) {
+        boolean changed = super.readFromStream(data);
+        this.clientBtoA = data.readBoolean();
+        for (int i = 0; i < SLOTS; i++) {
+            String id = data.readUtf();
+            this.clientStacks[i] = ItemStack.EMPTY;
+            if (!id.isEmpty()) {
+                ResourceLocation key = ResourceLocation.tryParse(id);
+                if (key != null) {
+                    var item = BuiltInRegistries.ITEM.get(key);
+                    this.clientStacks[i] = new ItemStack(item);
+                }
+            }
+            this.slotKeep[i] = data.readLong();
+            this.slotCap[i] = data.readLong();
+            this.clientBuffered[i] = data.readLong();
+        }
+        return changed;
+    }
+
+    public ItemStack clientStack(int slot) {
+        ItemStack stack = this.clientStacks[slot];
+        return stack == null ? ItemStack.EMPTY : stack;
+    }
+
+    public long clientBuffered(int slot) {
+        return this.clientBuffered[slot];
+    }
+
+    public boolean isClientBtoA() {
+        return this.clientBtoA;
+    }
+
+    /** 界面点选槽位时用：把玩家手上的物品写进配置（空手 = 清空）。 */
+    public void setSlotFromStack(int slot, ItemStack stack) {
+        if (slot < 0 || slot >= SLOTS) {
+            return;
+        }
+        this.setSlotItem(slot, stack.isEmpty() ? null : AEItemKey.of(stack));
+        if (!stack.isEmpty() && this.slotCap[slot] <= 0) {
+            this.slotCap[slot] = 64;
+        }
+        this.markForUpdate();
     }
 
     // ------------------------------------------------------------------ 状态查询（给玩家看的）

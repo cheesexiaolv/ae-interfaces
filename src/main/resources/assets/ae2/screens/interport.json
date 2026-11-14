@@ -1,0 +1,11 @@
+{
+  "$schema": "schema.json",
+  "includes": [
+    "common/common.json",
+    "common/player_inventory.json"
+  ],
+  "background": {
+    "texture": "guis/ae_interfaces_interport.png",
+    "srcRect": [0, 0, 176, 190]
+  }
+}
