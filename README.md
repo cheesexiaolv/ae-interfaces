@@ -20,18 +20,23 @@
 
 > ⛔ **仓库纪律**：**未经用户明确指令，绝不推送到 GitHub / 不上传 CurseForge**。仓库只有本地 git（无 remote）。
 
-## 验证（里程碑 1）
+## 验证（里程碑 1 —— 2026-11-13 实机通过）
 
-1. `gradlew runClient`（或把 `build\libs\ae_interfaces-0.1.0.jar` 丢进实例）。
-2. 创造模式里拿到「跨网络 IO 端口」，放在两条**互不相连**的 ME 线缆之间：**北面接网络 A，南面接网络 B**。
-3. 看日志（`logs/latest.log`）里来自 `ae_interfaces` 的行：
+日志证据（`run/logs/latest.log`，方块 @ `5,-60,15`，正面 north）：
 
 ```
-[ae_interfaces] main GRID_BOOT @<pos>: faceA(N) grid=<id> size=<n> | faceB(S) grid=<id> size=<m> | sameGrid=false
+[ae_interfaces] getGridNode(south) -> B (A=north B=south node=ok)
+[ae_interfaces] nodeB connection changed
+[ae_interfaces] nodeB GRID_BOOT: A(north) grid=61969d5f size=3 | B(south) grid=6730eb35 size=2 | sameGrid=false
 ```
 
-`sameGrid=false` 且两个 `size` 分别对应两张网 ⇒ 两张网独立，里程碑 1 成功。
-若出现 `sameGrid=true`，说明 AE2 把同方块内的两个节点连起来了，方案 A 要改（见 `docs/design.md` §3）。
+- A 面（正面）固定为一张网（size=3），B 面（背面）随插拔线缆在 size=1/2/5 之间变化，**`sameGrid` 始终 `false`** ⇒ 两张网互相独立。
+- 若日志里连 `getGridNode` 都没有，说明 capability 没注册（见 `AGENTS.md` §2.13），不是节点逻辑问题。
+
+## 开发环境 QoL（runtimeOnly，不进 jar）
+
+`libs/` 里取 AQS 0.2.6 的同版本 jar：**JEI 19.57.0.450** + AE2 JEI Integration 1.2.1、**Sodium 0.8.13**、**IMBlocker 5.6.2.1**，均已在 `runClient` 里加载通过。
+⚠️ IMBlocker 会打一条无害的 mixin 警告：`@Mixin target net.minecraft.client.gui.components.AbstractScrollArea was not found`（该 mod 面向 1.20.6–1.21.8，这个类在 1.21.1 已改名），只影响它某个滚动框特性，不影响启动。
 
 ## 文档
 

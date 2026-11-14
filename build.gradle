@@ -53,6 +53,13 @@ dependencies {
     runtimeOnly files("libs/appliedenergistics2-${ae2_version}.jar")
     compileOnly files("libs/guideme-${guideme_version}.jar")
     runtimeOnly files("libs/guideme-${guideme_version}.jar")
+
+    // ---- 开发环境 QoL（只进 runClient，不进 jar）----
+    // 全部取自 AQS 0.2.6 的实机 jar，版本与玩家环境一致；文件名里的 "+" 不能走 flatDir，所以用 files() 直引。
+    runtimeOnly files("libs/jei-1.21.1-neoforge-${jei_version}.jar")
+    runtimeOnly files("libs/ae2jeiintegration-${ae2jeiintegration_version}.jar")
+    runtimeOnly files("libs/sodium-neoforge-${sodium_version}.jar")
+    runtimeOnly files("libs/IMBlocker-${imblocker_file}.jar")
 }
 
 // 只在 neoforge.mods.toml 上做占位符展开，其它资源文件原样复制。

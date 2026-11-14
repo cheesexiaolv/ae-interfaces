@@ -13,8 +13,10 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import appeng.api.AECapabilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -46,6 +48,21 @@ public class AeInterfaces {
         TABS.register(modEventBus);
 
         modEventBus.addListener(this::commonSetup);
+        modEventBus.addListener(this::registerCapabilities);
+    }
+
+    /**
+     * AE2 19.x 用 **block capability** 找网格宿主：{@code GridHelper.getNodeHost} →
+     * {@code level.getCapability(AECapabilities.IN_WORLD_GRID_NODE_HOST, pos, null)}
+     * （19.2.17 `appeng/api/networking/GridHelper.java:53-55`）。
+     * AE2 只为自己的方块实体批量注册（`appeng/init/InitCapabilityProviders.java:76-78`），
+     * **附属必须自己注册**——否则线缆永远看不到这个方块（AE2 根本不会来问 {@code getGridNode}）。
+     */
+    private void registerCapabilities(RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(
+                AECapabilities.IN_WORLD_GRID_NODE_HOST,
+                ModBlockEntities.INTERPORT.get(),
+                (blockEntity, context) -> blockEntity);
     }
 
     /**

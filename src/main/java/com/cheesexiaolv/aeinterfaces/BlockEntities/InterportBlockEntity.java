@@ -17,39 +17,38 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 里程碑 1 的核心实验：**一个方块实体同时挂两个网格节点，且两者不被 AE2 合并**。
+ * 里程碑 1：**一个方块实体同时挂两个网格节点，且两者不被 AE2 合并**。
  *
- * <p>做法：
- * <ul>
- *   <li>主节点（继承自 {@link AENetworkedBlockEntity}）只暴露在 {@link #FACE_A}；</li>
- *   <li>第二个节点 {@code nodeB} 只暴露在 {@link #FACE_B}；</li>
- *   <li>{@link #getGridNode(Direction)} 按面分发——AE2 只在"相邻方块之间"建立连接，
- *       同一方块内的两个节点不会互相连接，于是形成两张独立的 {@link IGrid}。</li>
- * </ul>
+ * <p>两个连接面跟随方块朝向（{@code HORIZONTAL_FACING}）：
+ * 正面 {@code facing} = 网络 A → 主节点；背面 = 网络 B → {@code nodeB}。
  *
- * <p>验证方式：看日志里 {@code sameGrid=false}，且两个 grid 的 size 分别对应两张网的节点数。
+ * <p>AE2 只用"相邻方块之间"的连接（{@code InWorldGridNode.findInWorldConnections}：
+ * 向 {@code direction} 找邻居，再问邻居 {@code direction.getOpposite()} 面的节点），
+ * 所以同一方块内的两个节点永远不会被连成一张网。
+ *
+ * <p>验证：日志里 {@code sameGrid=false}，且 {@code getGridNode} 被 AE2 询问的记录出现。
  */
 public class InterportBlockEntity extends AENetworkedBlockEntity {
 
-    /** 面 A → 网络 A（里程碑 1 固定为北面，不随朝向旋转）。 */
-    public static final Set<Direction> FACE_A = Collections.unmodifiableSet(EnumSet.of(Direction.NORTH));
-
-    /** 面 B → 网络 B（固定为南面）。两面不重合是硬约束。 */
-    public static final Set<Direction> FACE_B = Collections.unmodifiableSet(EnumSet.of(Direction.SOUTH));
+    /** 朝向不可用时的兜底（只在极端时序下会用到）。 */
+    private static final Direction DEFAULT_FACING = Direction.NORTH;
 
     private final IManagedGridNode nodeB = GridHelper
-            .createManagedNode(this, new NodeBListener())
+            .createManagedNode(this, NodeBListener.INSTANCE)
             .setInWorldNode(true)
             .setTagName("node_b");
 
-    /** 供 BlockEntityType.Builder 使用的构造（不要在注册阶段调用）。 */
+    /** 诊断用：AE2 到底有没有来问过我们，问的哪一面。 */
+    private static final AtomicInteger QUERY_LOG_BUDGET = new AtomicInteger(24);
+
     public InterportBlockEntity(BlockPos pos, BlockState state) {
         this(ModBlockEntities.INTERPORT.get(), pos, state);
     }
@@ -58,25 +57,47 @@ public class InterportBlockEntity extends AENetworkedBlockEntity {
         super(type, pos, state);
     }
 
-    // ------------------------------------------------------------------ 网格节点
+    // ------------------------------------------------------------------ 朝向
 
-    /** 主节点只暴露在 A 面（基类构造期会调用一次，此时只能依赖静态常量）。 */
-    @Override
-    public Set<Direction> getGridConnectableSides(BlockOrientation orientation) {
-        return FACE_A;
+    /** 网络 A 的连接面 = 方块正面。 */
+    private Direction sideA() {
+        BlockState state = this.getBlockState();
+        if (state != null && state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            return state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+        }
+        return DEFAULT_FACING;
     }
 
-    /** AE2 问"这一面能不能接网络"时，按面返回对应的节点。 */
+    /** 网络 B 的连接面 = 背面（与 A 面必定不重合）。 */
+    private Direction sideB() {
+        return this.sideA().getOpposite();
+    }
+
+    // ------------------------------------------------------------------ 网格节点
+
+    /** 主节点只用 A 面（基类构造期会调用一次；此时只依赖方块状态，不碰实例字段）。 */
+    @Override
+    public Set<Direction> getGridConnectableSides(BlockOrientation orientation) {
+        return EnumSet.of(this.sideA());
+    }
+
+    /** AE2 问"这一面能不能接网络"：按面返回对应节点，其余面一律 null（不接）。 */
     @Nullable
     @Override
     public IGridNode getGridNode(Direction dir) {
-        if (FACE_A.contains(dir)) {
-            return exposedNode(this.getMainNode(), dir);
+        boolean isA = dir == this.sideA();
+        boolean isB = dir == this.sideB();
+        IGridNode node = isA ? exposedNode(this.getMainNode(), dir)
+                : isB ? exposedNode(this.nodeB, dir)
+                : null;
+
+        if (QUERY_LOG_BUDGET.getAndDecrement() > 0) {
+            AeInterfaces.LOGGER.info(
+                    "[ae_interfaces] getGridNode({}) @{} -> {} (A={} B={} node={})",
+                    dir, this.worldPosition, isA ? "A" : isB ? "B" : "none",
+                    this.sideA(), this.sideB(), node == null ? "null" : "ok");
         }
-        if (FACE_B.contains(dir)) {
-            return exposedNode(this.nodeB, dir);
-        }
-        return null;
+        return node;
     }
 
     @Nullable
@@ -97,14 +118,30 @@ public class InterportBlockEntity extends AENetworkedBlockEntity {
 
     @Override
     public void onReady() {
-        super.onReady(); // 基类在这里创建主节点
+        // 先按当前朝向重设暴露面，再让基类 create（create 时才把 exposedSides 应用到节点）。
+        this.getMainNode().setExposedOnSides(EnumSet.of(this.sideA()));
+        super.onReady();
 
-        // 先设暴露面，再 create（ManagedGridNode 在 create 时才会把 exposedSides 应用到节点上）。
-        this.nodeB.setExposedOnSides(FACE_B);
+        this.nodeB.setExposedOnSides(EnumSet.of(this.sideB()));
         this.nodeB.setVisualRepresentation(this.getItemFromBlockEntity());
         this.nodeB.create(this.getLevel(), this.worldPosition);
 
+        AeInterfaces.LOGGER.info(
+                "[ae_interfaces] ready @{}: A={} B={} mainNode={} nodeB={}",
+                this.worldPosition, this.sideA(), this.sideB(),
+                this.getMainNode().getNode() == null ? "null" : "created",
+                this.nodeB.getNode() == null ? "null" : "created");
         this.logGrids("onReady");
+    }
+
+    /** 扳手旋转方块后，两个节点都要跟着换面。 */
+    @Override
+    protected void onOrientationChanged(BlockOrientation orientation) {
+        super.onOrientationChanged(orientation); // 基类会把主节点重设成新的 A 面
+        if (this.nodeB.getNode() != null) {
+            this.nodeB.setExposedOnSides(EnumSet.of(this.sideB()));
+        }
+        this.logGrids("orientationChanged");
     }
 
     @Override
@@ -146,29 +183,55 @@ public class InterportBlockEntity extends AENetworkedBlockEntity {
         }
     }
 
-    /**
-     * 里程碑 1 的验收输出：两个节点是否落在**同一个** grid 上。
-     * 期望 {@code sameGrid=false}，且 sizeA / sizeB 分别等于两张网各自的节点数。
-     */
+    /** 里程碑 1 的验收输出：两个节点是否落在**同一个** grid 上（期望 false）。 */
     private void logGrids(String why) {
         IGrid gridA = this.getMainNode().getGrid();
         IGrid gridB = this.nodeB.getGrid();
         boolean sameGrid = gridA != null && gridA == gridB;
 
         AeInterfaces.LOGGER.info(
-                "[ae_interfaces] {} @{}: faceA(N) grid={} size={} | faceB(S) grid={} size={} | sameGrid={}",
+                "[ae_interfaces] {} @{}: A({}) grid={} size={} | B({}) grid={} size={} | sameGrid={}",
                 why, this.worldPosition,
+                this.sideA(),
                 gridA == null ? "null" : Integer.toHexString(System.identityHashCode(gridA)),
                 gridA == null ? -1 : gridA.size(),
+                this.sideB(),
                 gridB == null ? "null" : Integer.toHexString(System.identityHashCode(gridB)),
                 gridB == null ? -1 : gridB.size(),
                 sameGrid);
     }
 
-    private static final class NodeBListener implements IGridNodeListener<InterportBlockEntity> {
+    /** 主节点监听：只多一个"世界里连线变了"的日志，其余行为与 AE2 默认一致。 */
+    private static final class NodeAListener implements IGridNodeListener<InterportBlockEntity> {
+        static final NodeAListener INSTANCE = new NodeAListener();
+
         @Override
         public void onSaveChanges(InterportBlockEntity owner, IGridNode node) {
             owner.saveChanges();
+        }
+
+        @Override
+        public void onInWorldConnectionChanged(InterportBlockEntity owner, IGridNode node) {
+            AeInterfaces.LOGGER.info("[ae_interfaces] nodeA connection changed @{}", owner.worldPosition);
+        }
+
+        @Override
+        public void onStateChanged(InterportBlockEntity owner, IGridNode node, State state) {
+            owner.onMainNodeStateChanged(state);
+        }
+    }
+
+    private static final class NodeBListener implements IGridNodeListener<InterportBlockEntity> {
+        static final NodeBListener INSTANCE = new NodeBListener();
+
+        @Override
+        public void onSaveChanges(InterportBlockEntity owner, IGridNode node) {
+            owner.saveChanges();
+        }
+
+        @Override
+        public void onInWorldConnectionChanged(InterportBlockEntity owner, IGridNode node) {
+            AeInterfaces.LOGGER.info("[ae_interfaces] nodeB connection changed @{}", owner.worldPosition);
         }
 
         @Override

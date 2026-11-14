@@ -2,5 +2,5 @@
   "itemGroup.ae_interfaces": "AE 接口",
   "block.ae_interfaces.interport": "跨网络 IO 端口",
   "item.ae_interfaces.interport": "跨网络 IO 端口",
-  "block.ae_interfaces.interport.tooltip": "北面 = 网络 A，南面 = 网络 B"
+  "block.ae_interfaces.interport.tooltip": "正面（朝向放置者）= 网络 A，背面 = 网络 B"
 }
