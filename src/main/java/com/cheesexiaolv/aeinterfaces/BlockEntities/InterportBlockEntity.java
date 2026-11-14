@@ -1,5 +1,6 @@
 package com.cheesexiaolv.aeinterfaces.BlockEntities;
 
+import appeng.api.networking.GridFlags;
 import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
@@ -48,6 +49,8 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
     private final IManagedGridNode nodeB = GridHelper
             .createManagedNode(this, NodeBListener.INSTANCE)
             .setInWorldNode(true)
+            // 消耗 1 频道：B 侧网络为这个端口让出 1 个频道
+            .setFlags(GridFlags.REQUIRE_CHANNEL)
             .setTagName("node_b");
 
     /** 诊断用：AE2 到底有没有来问过我们，问的哪一面。 */
@@ -78,6 +81,13 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
     }
 
     // ------------------------------------------------------------------ 网格节点
+
+    /** 主节点（A 侧）：同样消耗 1 频道。 */
+    @Override
+    protected IManagedGridNode createMainNode() {
+        return GridHelper.createManagedNode(this, NodeAListener.INSTANCE)
+                .setFlags(GridFlags.REQUIRE_CHANNEL);
+    }
 
     /** 主节点只用 A 面（基类构造期会调用一次；此时只依赖方块状态，不碰实例字段）。 */
     @Override
@@ -189,6 +199,25 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
         return Component.literal("[AE 接口] 正面 " + this.sideA() + " = 网络 A：" + a
                 + "；背面 " + this.sideB() + " = 网络 B：" + b
                 + "；两网是否合并：" + (sameGrid ? "是（异常！）" : "否"));
+    }
+
+    /**
+     * Jade 用：把两侧状态写进服务端下发的 CompoundTag（客户端只读它，不碰 grid）。
+     * 键名与 {@code integration.InterportTooltipProvider} 的读取端必须一致。
+     */
+    public void writeTooltipData(CompoundTag tag) {
+        IGrid gridA = this.getMainNode().getGrid();
+        IGrid gridB = this.nodeB.getGrid();
+
+        tag.putString("sideA", this.sideA().getName());
+        tag.putString("sideB", this.sideB().getName());
+        tag.putBoolean("aOnline", gridA != null);
+        tag.putBoolean("bOnline", gridB != null);
+        tag.putInt("aSize", gridA == null ? 0 : gridA.size());
+        tag.putInt("bSize", gridB == null ? 0 : gridB.size());
+        tag.putBoolean("aActive", this.getMainNode().isActive());
+        tag.putBoolean("bActive", this.nodeB.isActive());
+        tag.putBoolean("same", gridA != null && gridA == gridB);
     }
 
     /** AE2 网络工具（Network Tool）右键时，把状态打到聊天栏，而不是打开默认的网络元数据界面。 */

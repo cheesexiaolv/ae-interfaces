@@ -33,6 +33,19 @@
 - A 面（正面）固定为一张网（size=3），B 面（背面）随插拔线缆在 size=1/2/5 之间变化，**`sameGrid` 始终 `false`** ⇒ 两张网互相独立。
 - 若日志里连 `getGridNode` 都没有，说明 capability 没注册（见 `AGENTS.md` §2.13），不是节点逻辑问题。
 
+## 频道与 Jade
+
+- **频道消耗：1 + 1**。两个节点都带 `GridFlags.REQUIRE_CHANNEL`（A 面主节点 + B 面 `nodeB` 各注册一条），所以**接进来的每张网各被扣 1 个频道**；任一网没有空闲频道时，该侧显示"无频道/未供电"，搬运逻辑（后续）必须按此降级。
+- **Jade 适配**：走 AE2 的 `IGTooltip` 扩展点（`ServiceLoader` 发现 `META-INF/services/appeng.api.integrations.igtooltip.TooltipProvider`），**不依赖 Jade 类**；Jade / WTHIT 任一存在时悬浮方块显示：
+
+```
+网络 A（正面 north）：在线 · 3 个节点 · 已获得频道
+网络 B（背面 south）：在线 · 2 个节点 · 已获得频道
+频道消耗：A 1 / B 1
+```
+
+  同时 AE2 自带的那行「AE2 Network State」（来自它对 `AEBaseBlockEntity` 的基类注册）也会照常出现。
+
 ## 开发环境 QoL（runtimeOnly，不进 jar）
 
 `libs/` 里取 AQS 0.2.6 的同版本 jar：**JEI 19.57.0.450** + AE2 JEI Integration 1.2.1、**Sodium 0.8.13**、**IMBlocker 5.6.2.1**，均已在 `runClient` 里加载通过。
