@@ -4,6 +4,7 @@ import com.cheesexiaolv.aeinterfaces.BlockEntities.InterportBlockEntity;
 import com.cheesexiaolv.aeinterfaces.Init.ModBlockEntities;
 import com.cheesexiaolv.aeinterfaces.Init.ModBlocks;
 import com.cheesexiaolv.aeinterfaces.Init.ModItems;
+import com.cheesexiaolv.aeinterfaces.command.InterportCommands;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -14,6 +15,8 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import appeng.api.AECapabilities;
@@ -49,6 +52,12 @@ public class AeInterfaces {
 
         modEventBus.addListener(this::commonSetup);
         modEventBus.addListener(this::registerCapabilities);
+        NeoForge.EVENT_BUS.addListener(this::registerCommands);
+    }
+
+    /** 临时配置命令 {@code /aei ...}（UI 做好后仍保留，作为调试入口）。 */
+    private void registerCommands(RegisterCommandsEvent event) {
+        InterportCommands.register(event.getDispatcher());
     }
 
     /**

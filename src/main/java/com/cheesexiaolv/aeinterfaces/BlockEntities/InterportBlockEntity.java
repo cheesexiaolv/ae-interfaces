@@ -1,24 +1,37 @@
 package com.cheesexiaolv.aeinterfaces.BlockEntities;
 
+import appeng.api.config.Actionable;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridNodeListener;
 import appeng.api.networking.IManagedGridNode;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.networking.ticking.IGridTickable;
+import appeng.api.networking.ticking.TickRateModulation;
+import appeng.api.networking.ticking.TickingRequest;
 import appeng.api.orientation.BlockOrientation;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.storage.MEStorage;
+import appeng.api.storage.StorageHelper;
 import appeng.api.util.AECableType;
 import appeng.api.util.INetworkToolAware;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
+import appeng.core.settings.TickRates;
 import appeng.me.InWorldGridNode;
+import appeng.me.helpers.MachineSource;
 import com.cheesexiaolv.aeinterfaces.AeInterfaces;
 import com.cheesexiaolv.aeinterfaces.Init.ModBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -30,30 +43,53 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 里程碑 1：**一个方块实体同时挂两个网格节点，且两者不被 AE2 合并**。
+ * 跨网络 IO 端口。
  *
- * <p>两个连接面跟随方块朝向（{@code HORIZONTAL_FACING}）：
- * 正面 {@code facing} = 网络 A → 主节点；背面 = 网络 B → {@code nodeB}。
+ * <p>一个方块实体挂两个**互不相连**的网格节点（AE2 只在相邻方块之间连接，所以同方块内的两个节点永远不会合并）：
+ * 正面 {@code facing} = 网络 A → 主节点；背面 = 网络 B → {@code nodeB}。两侧各消耗 1 频道。
  *
- * <p>AE2 只用"相邻方块之间"的连接（{@code InWorldGridNode.findInWorldConnections}：
- * 向 {@code direction} 找邻居，再问邻居 {@code direction.getOpposite()} 面的节点），
- * 所以同一方块内的两个节点永远不会被连成一张网。
- *
- * <p>验证：日志里 {@code sameGrid=false}，且 {@code getGridNode} 被 AE2 询问的记录出现。
+ * <p>搬运模型（v1，单向）：
+ * <ol>
+ *   <li>9 个配置槽，每槽 { 标记物品、源网保留下限 K、端口缓存上限 C }；</li>
+ *   <li>A→B 时先把缓存推给 B（{@code StorageHelper.poweredInsert}，B 网付电），再从 A 补货；</li>
+ *   <li>补货遵守：A 网该物品**总储量**低于 K 就不抽；缓存达到 C 就不抽；</li>
+ *   <li>每 tick 总搬运预算 {@value #RATE_BASE} 个操作单位，槽位轮转起点避免饿死。</li>
+ * </ol>
  */
-public class InterportBlockEntity extends AENetworkedBlockEntity implements INetworkToolAware {
+public class InterportBlockEntity extends AENetworkedBlockEntity implements INetworkToolAware, IGridTickable {
 
-    /** 朝向不可用时的兜底（只在极端时序下会用到）。 */
+    /** 配置槽数量（9 列 × 1 行，用户 2026-11-13 定）。 */
+    public static final int SLOTS = 9;
+
+    /** 每 tick 搬运预算（对齐原版 IO 端口的 256 基数）。 */
+    private static final long RATE_BASE = 256;
+
+    /** 朝向不可用时的兜底。 */
     private static final Direction DEFAULT_FACING = Direction.NORTH;
+
+    public enum TransferDirection {
+        A_TO_B,
+        B_TO_A
+    }
 
     private final IManagedGridNode nodeB = GridHelper
             .createManagedNode(this, NodeBListener.INSTANCE)
             .setInWorldNode(true)
-            // 消耗 1 频道：B 侧网络为这个端口让出 1 个频道
             .setFlags(GridFlags.REQUIRE_CHANNEL)
             .setTagName("node_b");
 
-    /** 诊断用：AE2 到底有没有来问过我们，问的哪一面。 */
+    private final IActionSource actionSource = new MachineSource(this);
+
+    // ---- 配置 ----
+    private final AEKey[] slotKeys = new AEKey[SLOTS];
+    private final long[] slotKeep = new long[SLOTS];
+    private final long[] slotCap = new long[SLOTS];
+    /** 槽位里当前缓存了多少（单位 = 该 key 的操作单位）。 */
+    private final long[] slotBuffered = new long[SLOTS];
+    private TransferDirection direction = TransferDirection.A_TO_B;
+    private int roundRobin;
+    private int lastLoggedBudget = -1;
+
     private static final AtomicInteger QUERY_LOG_BUDGET = new AtomicInteger(24);
 
     public InterportBlockEntity(BlockPos pos, BlockState state) {
@@ -62,11 +98,12 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
 
     public InterportBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
+        // 只在主节点（A 侧）注册 tickable：两个节点都注册会被两张网各 tick 一次（design.md §8.3 第 4 条）。
+        this.getMainNode().addService(IGridTickable.class, this);
     }
 
     // ------------------------------------------------------------------ 朝向
 
-    /** 网络 A 的连接面 = 方块正面。 */
     private Direction sideA() {
         BlockState state = this.getBlockState();
         if (state != null && state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
@@ -75,27 +112,24 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
         return DEFAULT_FACING;
     }
 
-    /** 网络 B 的连接面 = 背面（与 A 面必定不重合）。 */
     private Direction sideB() {
         return this.sideA().getOpposite();
     }
 
     // ------------------------------------------------------------------ 网格节点
 
-    /** 主节点（A 侧）：同样消耗 1 频道。 */
+    /** 主节点（A 侧）：消耗 1 频道。 */
     @Override
     protected IManagedGridNode createMainNode() {
         return GridHelper.createManagedNode(this, NodeAListener.INSTANCE)
                 .setFlags(GridFlags.REQUIRE_CHANNEL);
     }
 
-    /** 主节点只用 A 面（基类构造期会调用一次；此时只依赖方块状态，不碰实例字段）。 */
     @Override
     public Set<Direction> getGridConnectableSides(BlockOrientation orientation) {
         return EnumSet.of(this.sideA());
     }
 
-    /** AE2 问"这一面能不能接网络"：按面返回对应节点，其余面一律 null（不接）。 */
     @Nullable
     @Override
     public IGridNode getGridNode(Direction dir) {
@@ -106,8 +140,7 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
                 : null;
 
         if (QUERY_LOG_BUDGET.getAndDecrement() > 0) {
-            AeInterfaces.LOGGER.info(
-                    "[ae_interfaces] getGridNode({}) @{} -> {} (A={} B={} node={})",
+            AeInterfaces.LOGGER.info("[ae_interfaces] getGridNode({}) @{} -> {} (A={} B={} node={})",
                     dir, this.worldPosition, isA ? "A" : isB ? "B" : "none",
                     this.sideA(), this.sideB(), node == null ? "null" : "ok");
         }
@@ -132,7 +165,6 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
 
     @Override
     public void onReady() {
-        // 先按当前朝向重设暴露面，再让基类 create（create 时才把 exposedSides 应用到节点）。
         this.getMainNode().setExposedOnSides(EnumSet.of(this.sideA()));
         super.onReady();
 
@@ -140,18 +172,16 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
         this.nodeB.setVisualRepresentation(this.getItemFromBlockEntity());
         this.nodeB.create(this.getLevel(), this.worldPosition);
 
-        AeInterfaces.LOGGER.info(
-                "[ae_interfaces] ready @{}: A={} B={} mainNode={} nodeB={}",
+        AeInterfaces.LOGGER.info("[ae_interfaces] ready @{}: A={} B={} mainNode={} nodeB={}",
                 this.worldPosition, this.sideA(), this.sideB(),
                 this.getMainNode().getNode() == null ? "null" : "created",
                 this.nodeB.getNode() == null ? "null" : "created");
         this.logGrids("onReady");
     }
 
-    /** 扳手旋转方块后，两个节点都要跟着换面。 */
     @Override
     protected void onOrientationChanged(BlockOrientation orientation) {
-        super.onOrientationChanged(orientation); // 基类会把主节点重设成新的 A 面
+        super.onOrientationChanged(orientation);
         if (this.nodeB.getNode() != null) {
             this.nodeB.setExposedOnSides(EnumSet.of(this.sideB()));
         }
@@ -162,12 +192,45 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
     public void saveAdditional(CompoundTag data, HolderLookup.Provider registries) {
         super.saveAdditional(data, registries);
         this.nodeB.saveToNBT(data);
+
+        data.putString("dir", this.direction.name());
+        for (int i = 0; i < SLOTS; i++) {
+            CompoundTag slot = new CompoundTag();
+            if (this.slotKeys[i] instanceof AEItemKey itemKey) {
+                slot.put("item", itemKey.toStack(1).save(registries));
+            }
+            slot.putLong("keep", this.slotKeep[i]);
+            slot.putLong("cap", this.slotCap[i]);
+            slot.putLong("buffered", this.slotBuffered[i]);
+            data.put("slot" + i, slot);
+        }
     }
 
     @Override
     public void loadTag(CompoundTag data, HolderLookup.Provider registries) {
         super.loadTag(data, registries);
         this.nodeB.loadFromNBT(data);
+
+        if (data.contains("dir")) {
+            try {
+                this.direction = TransferDirection.valueOf(data.getString("dir"));
+            } catch (IllegalArgumentException ignored) {
+                this.direction = TransferDirection.A_TO_B;
+            }
+        }
+        for (int i = 0; i < SLOTS; i++) {
+            CompoundTag slot = data.getCompound("slot" + i);
+            this.slotKeys[i] = null;
+            if (slot.contains("item", Tag.TAG_COMPOUND)) {
+                ItemStack stack = ItemStack.parseOptional(registries, slot.getCompound("item"));
+                if (!stack.isEmpty()) {
+                    this.slotKeys[i] = AEItemKey.of(stack);
+                }
+            }
+            this.slotKeep[i] = slot.getLong("keep");
+            this.slotCap[i] = slot.getLong("cap");
+            this.slotBuffered[i] = slot.getLong("buffered");
+        }
     }
 
     @Override
@@ -182,15 +245,168 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
         this.nodeB.destroy();
     }
 
+    // ------------------------------------------------------------------ 搬运
+
+    private IGrid gridA() {
+        return this.getMainNode().getGrid();
+    }
+
+    private IGrid gridB() {
+        return this.nodeB.getGrid();
+    }
+
+    private long buffered() {
+        long total = 0;
+        for (int i = 0; i < SLOTS; i++) {
+            total += this.slotBuffered[i];
+        }
+        return total;
+    }
+
+    private boolean hasWork() {
+        for (int i = 0; i < SLOTS; i++) {
+            if (this.slotKeys[i] != null && this.slotCap[i] > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public TickingRequest getTickingRequest(IGridNode node) {
+        return new TickingRequest(TickRates.IOPort, !this.hasWork());
+    }
+
+    @Override
+    public TickRateModulation tickingRequest(IGridNode node, int ticksSinceLastCall) {
+        if (!this.hasWork()) {
+            return TickRateModulation.SLEEP;
+        }
+        // 任一侧没频道/没电就不搬（频道语义：两面各占 1 频道，见 README）
+        if (!this.getMainNode().isActive() || !this.nodeB.isActive()) {
+            return TickRateModulation.IDLE;
+        }
+
+        IGrid sourceGrid = this.direction == TransferDirection.A_TO_B ? this.gridA() : this.gridB();
+        IGrid targetGrid = this.direction == TransferDirection.A_TO_B ? this.gridB() : this.gridA();
+        if (sourceGrid == null || targetGrid == null) {
+            return TickRateModulation.SLEEP;
+        }
+
+        MEStorage source = sourceGrid.getStorageService().getInventory();
+        MEStorage target = targetGrid.getStorageService().getInventory();
+        var targetEnergy = targetGrid.getEnergyService();
+        var cachedSource = sourceGrid.getStorageService().getCachedInventory();
+
+        long budget = RATE_BASE;
+        boolean moved = false;
+
+        for (int step = 0; step < SLOTS && budget > 0; step++) {
+            int idx = (this.roundRobin + step) % SLOTS;
+            AEKey key = this.slotKeys[idx];
+            if (key == null || this.slotCap[idx] <= 0) {
+                continue;
+            }
+
+            // 1) 先把缓存推给目标网（目标网付电；能量不足时 poweredInsert 会静默减量）
+            if (this.slotBuffered[idx] > 0) {
+                long want = Math.min(this.slotBuffered[idx], budget);
+                long inserted = StorageHelper.poweredInsert(targetEnergy, target, key, want, this.actionSource);
+                if (inserted > 0) {
+                    this.slotBuffered[idx] -= inserted;
+                    budget -= inserted;
+                    moved = true;
+                }
+            }
+
+            // 2) 再从源网补货：受 K（源网总储量）与 C（缓存上限）双重约束
+            if (budget > 0 && this.slotBuffered[idx] < this.slotCap[idx]) {
+                long space = this.slotCap[idx] - this.slotBuffered[idx];
+                long totalInSource = cachedSource.get(key);
+                long allowedByKeep = Math.max(0, totalInSource - this.slotKeep[idx]);
+                long want = Math.min(Math.min(space, allowedByKeep), budget);
+                if (want > 0) {
+                    long got = source.extract(key, want, Actionable.MODULATE, this.actionSource);
+                    if (got > 0) {
+                        this.slotBuffered[idx] += got;
+                        budget -= got;
+                        moved = true;
+                    }
+                }
+            }
+        }
+
+        this.roundRobin = (this.roundRobin + 1) % SLOTS;
+
+        if (budget == 0 && moved) {
+            return TickRateModulation.URGENT;
+        }
+        if (moved) {
+            return TickRateModulation.IDLE;
+        }
+        return TickRateModulation.SLOWER;
+    }
+
+    // ------------------------------------------------------------------ 配置（暂由命令驱动，UI 后续）
+
+    public TransferDirection getDirection() {
+        return this.direction;
+    }
+
+    public void setDirection(TransferDirection direction) {
+        this.direction = direction;
+        this.saveChanges();
+    }
+
+    public void setSlotItem(int slot, @Nullable AEKey key) {
+        this.slotKeys[slot] = key;
+        this.slotBuffered[slot] = 0;
+        this.saveChanges();
+        this.getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
+    }
+
+    public void setSlotKeep(int slot, long keep) {
+        this.slotKeep[slot] = Math.max(0, keep);
+        this.saveChanges();
+    }
+
+    public void setSlotCap(int slot, long cap) {
+        this.slotCap[slot] = Math.max(0, cap);
+        if (this.slotBuffered[slot] > this.slotCap[slot]) {
+            this.slotBuffered[slot] = this.slotCap[slot];
+        }
+        this.saveChanges();
+    }
+
+    public void clearSlot(int slot) {
+        this.slotKeys[slot] = null;
+        this.slotKeep[slot] = 0;
+        this.slotCap[slot] = 0;
+        this.slotBuffered[slot] = 0;
+        this.saveChanges();
+    }
+
+    public AEKey getSlotItem(int slot) {
+        return this.slotKeys[slot];
+    }
+
+    public long getSlotKeep(int slot) {
+        return this.slotKeep[slot];
+    }
+
+    public long getSlotCap(int slot) {
+        return this.slotCap[slot];
+    }
+
+    public long getSlotBuffered(int slot) {
+        return this.slotBuffered[slot];
+    }
+
     // ------------------------------------------------------------------ 状态查询（给玩家看的）
 
-    /**
-     * 一次可读的网络状态：两个连接面各自是否联网、各自网络里有多少节点、两者是否被合并。
-     * 这是玩家自查"我的方块到底连上没有"的正式入口（聊天栏 / 网络工具都用它）。
-     */
     public Component describeNetwork() {
-        IGrid gridA = this.getMainNode().getGrid();
-        IGrid gridB = this.nodeB.getGrid();
+        IGrid gridA = this.gridA();
+        IGrid gridB = this.gridB();
         boolean sameGrid = gridA != null && gridA == gridB;
 
         String a = gridA == null ? "未联网" : "在线(" + gridA.size() + " 个节点)";
@@ -198,16 +414,26 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
 
         return Component.literal("[AE 接口] 正面 " + this.sideA() + " = 网络 A：" + a
                 + "；背面 " + this.sideB() + " = 网络 B：" + b
-                + "；两网是否合并：" + (sameGrid ? "是（异常！）" : "否"));
+                + "；两网是否合并：" + (sameGrid ? "是（异常！）" : "否")
+                + "；方向：" + (this.direction == TransferDirection.A_TO_B ? "A→B" : "B→A")
+                + "；缓存：" + this.buffered());
     }
 
-    /**
-     * Jade 用：把两侧状态写进服务端下发的 CompoundTag（客户端只读它，不碰 grid）。
-     * 键名与 {@code integration.InterportTooltipProvider} 的读取端必须一致。
-     */
+    /** 单行槽位描述（命令输出用）。 */
+    public Component describeSlot(int slot) {
+        AEKey key = this.slotKeys[slot];
+        if (key == null) {
+            return Component.literal("[" + slot + "] （空）");
+        }
+        return Component.literal("[" + slot + "] " + key.getDisplayName().getString()
+                + " · 保留下限 K=" + this.slotKeep[slot]
+                + " · 缓存上限 C=" + this.slotCap[slot]
+                + " · 当前缓存=" + this.slotBuffered[slot]);
+    }
+
     public void writeTooltipData(CompoundTag tag) {
-        IGrid gridA = this.getMainNode().getGrid();
-        IGrid gridB = this.nodeB.getGrid();
+        IGrid gridA = this.gridA();
+        IGrid gridB = this.gridB();
 
         tag.putString("sideA", this.sideA().getName());
         tag.putString("sideB", this.sideB().getName());
@@ -218,9 +444,18 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
         tag.putBoolean("aActive", this.getMainNode().isActive());
         tag.putBoolean("bActive", this.nodeB.isActive());
         tag.putBoolean("same", gridA != null && gridA == gridB);
+        tag.putString("dir", this.direction == TransferDirection.A_TO_B ? "A→B" : "B→A");
+        tag.putLong("buffered", this.buffered());
+
+        int configured = 0;
+        for (int i = 0; i < SLOTS; i++) {
+            if (this.slotKeys[i] != null) {
+                configured++;
+            }
+        }
+        tag.putInt("configured", configured);
     }
 
-    /** AE2 网络工具（Network Tool）右键时，把状态打到聊天栏，而不是打开默认的网络元数据界面。 */
     @Override
     public boolean showNetworkInfo(UseOnContext context) {
         if (context.getLevel().isClientSide()) {
@@ -248,10 +483,9 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
         }
     }
 
-    /** 里程碑 1 的验收输出：两个节点是否落在**同一个** grid 上（期望 false）。 */
     private void logGrids(String why) {
-        IGrid gridA = this.getMainNode().getGrid();
-        IGrid gridB = this.nodeB.getGrid();
+        IGrid gridA = this.gridA();
+        IGrid gridB = this.gridB();
         boolean sameGrid = gridA != null && gridA == gridB;
 
         AeInterfaces.LOGGER.info(
@@ -266,7 +500,6 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
                 sameGrid);
     }
 
-    /** 主节点监听：只多一个"世界里连线变了"的日志，其余行为与 AE2 默认一致。 */
     private static final class NodeAListener implements IGridNodeListener<InterportBlockEntity> {
         static final NodeAListener INSTANCE = new NodeAListener();
 
