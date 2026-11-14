@@ -1,8 +1,10 @@
 package com.cheesexiaolv.aeinterfaces.menu;
 
 import appeng.menu.AEBaseMenu;
+import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
+import appeng.menu.slot.FakeSlot;
 import com.cheesexiaolv.aeinterfaces.BlockEntities.InterportBlockEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
@@ -32,9 +34,16 @@ public class InterportMenu extends AEBaseMenu {
     public InterportMenu(int id, Inventory playerInventory, InterportBlockEntity host) {
         super(TYPE, id, playerInventory, host);
 
+        // 9 个配置槽：FakeSlot = "只记物品、不真正存"的 AE2 假槽，点击/拖入由 AE2 处理。
+        if (this.getBlockEntity() instanceof InterportBlockEntity port) {
+            var configInv = port.getConfigInventory();
+            for (int i = 0; i < InterportBlockEntity.SLOTS; i++) {
+                this.addSlot(new FakeSlot(configInv, i), SlotSemantics.CONFIG);
+            }
+        }
+
         this.createPlayerInventorySlots(playerInventory);
 
-        this.registerClientAction("setSlot", Integer.class, this::handleSetSlot);
         this.registerClientAction("clearSlot", Integer.class, this::handleClearSlot);
         this.registerClientAction("adjust", String.class, this::handleAdjust);
         this.registerClientAction("toggleDir", this::handleToggleDir);
@@ -98,10 +107,6 @@ public class InterportMenu extends AEBaseMenu {
     }
 
     // ---- 给屏幕用的公开入口（屏幕不能直接调 protected 的 sendClientAction）----
-
-    public void selectSlot(int slot) {
-        this.sendClientAction("setSlot", slot);
-    }
 
     public void clearSlot(int slot) {
         this.sendClientAction("clearSlot", slot);

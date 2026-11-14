@@ -22,6 +22,8 @@ import appeng.blockentity.grid.AENetworkedBlockEntity;
 import appeng.core.settings.TickRates;
 import appeng.me.InWorldGridNode;
 import appeng.me.helpers.MachineSource;
+import appeng.util.inv.AppEngInternalInventory;
+import appeng.util.inv.InternalInventoryHost;
 import com.cheesexiaolv.aeinterfaces.AeInterfaces;
 import com.cheesexiaolv.aeinterfaces.Init.ModBlockEntities;
 import net.minecraft.core.BlockPos;
@@ -59,7 +61,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>每 tick 总搬运预算 {@value #RATE_BASE} 个操作单位，槽位轮转起点避免饿死。</li>
  * </ol>
  */
-public class InterportBlockEntity extends AENetworkedBlockEntity implements INetworkToolAware, IGridTickable {
+public class InterportBlockEntity extends AENetworkedBlockEntity implements INetworkToolAware, IGridTickable,
+        InternalInventoryHost {
 
     /** 配置槽数量（9 列 × 1 行，用户 2026-11-13 定）。 */
     public static final int SLOTS = 9;
@@ -82,6 +85,11 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
             .setTagName("node_b");
 
     private final IActionSource actionSource = new MachineSource(this);
+
+    /** 界面用的 9 个配置槽（真实物品槽，AE2 的 FakeSlot 负责"点一下不放物品"的假槽语义）。 */
+    private final AppEngInternalInventory configInv = new AppEngInternalInventory(this, SLOTS, 1);
+    /** 防重入：把 slotKeys 同步进 configInv 时不要反过来又触发 onChangeInventory。 */
+    private boolean syncingConfigInv;
 
     // ---- 配置 ----
     private final AEKey[] slotKeys = new AEKey[SLOTS];
@@ -112,6 +120,51 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
         this.getMainNode().setVisualRepresentation(new ItemStack(com.cheesexiaolv.aeinterfaces.Init.ModBlocks.INTERPORT.get()));
         // 只在主节点（A 侧）注册 tickable：两个节点都注册会被两张网各 tick 一次（design.md §8.3 第 4 条）。
         this.getMainNode().addService(IGridTickable.class, this);
+    }
+
+    public AppEngInternalInventory getConfigInventory() {
+        return this.configInv;
+    }
+
+    // ---- InternalInventoryHost ----
+
+    @Override
+    public void saveChangedInventory(AppEngInternalInventory inv) {
+        this.saveChanges();
+        this.markForUpdate();
+    }
+
+    @Override
+    public void onChangeInventory(AppEngInternalInventory inv, int slot) {
+        if (this.syncingConfigInv || inv != this.configInv || slot < 0 || slot >= SLOTS) {
+            return;
+        }
+        ItemStack stack = inv.getStackInSlot(slot);
+        this.slotKeys[slot] = stack.isEmpty() ? null : AEItemKey.of(stack);
+        if (!stack.isEmpty() && this.slotCap[slot] <= 0) {
+            this.slotCap[slot] = 64;
+        }
+        this.slotBuffered[slot] = 0;
+        this.saveChanges();
+        this.markForUpdate();
+        this.getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
+    }
+
+    @Override
+    public boolean isClientSide() {
+        return this.getLevel() != null && this.getLevel().isClientSide();
+    }
+
+    private void syncConfigInv() {
+        this.syncingConfigInv = true;
+        try {
+            for (int i = 0; i < SLOTS; i++) {
+                ItemStack stack = this.slotKeys[i] instanceof AEItemKey itemKey ? itemKey.toStack(1) : ItemStack.EMPTY;
+                this.configInv.setItemDirect(i, stack);
+            }
+        } finally {
+            this.syncingConfigInv = false;
+        }
     }
 
     // ------------------------------------------------------------------ 朝向
@@ -243,6 +296,7 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
             this.slotCap[i] = slot.getLong("cap");
             this.slotBuffered[i] = slot.getLong("buffered");
         }
+        this.syncConfigInv();
     }
 
     @Override
@@ -374,6 +428,12 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
     public void setSlotItem(int slot, @Nullable AEKey key) {
         this.slotKeys[slot] = key;
         this.slotBuffered[slot] = 0;
+        this.syncingConfigInv = true;
+        try {
+            this.configInv.setItemDirect(slot, key instanceof AEItemKey itemKey ? itemKey.toStack(1) : ItemStack.EMPTY);
+        } finally {
+            this.syncingConfigInv = false;
+        }
         this.saveChanges();
         this.markForUpdate();
         this.getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
@@ -399,6 +459,12 @@ public class InterportBlockEntity extends AENetworkedBlockEntity implements INet
         this.slotKeep[slot] = 0;
         this.slotCap[slot] = 0;
         this.slotBuffered[slot] = 0;
+        this.syncingConfigInv = true;
+        try {
+            this.configInv.setItemDirect(slot, ItemStack.EMPTY);
+        } finally {
+            this.syncingConfigInv = false;
+        }
         this.saveChanges();
         this.markForUpdate();
     }
