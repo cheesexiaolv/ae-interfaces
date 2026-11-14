@@ -16,16 +16,18 @@
 | 交付 | `D:\MC_mod\jar\ae-interport\ae_interport-<mcver>-<ver>.jar` |
 
 > 名称是可改的最后窗口：此刻仓库里没有代码、没有存档，改 modid 的代价接近 0。中文显示名暂定「跨网络 IO 端口」（备选「网络间 IO 端口」）。
+> ⛔ **仓库纪律**：**未经用户明确指令，绝不推送到 GitHub / 不上传 CurseForge**。仓库目前只有本地 git（无 remote），不创建远端。
 
 ## 文档
 
 | 文件 | 内容 |
 |---|---|
-| [docs/spec.md](docs/spec.md) | **需求规格 v0.2**：方块形态、两个连接面、方向切换、9 列×N 行配置槽三参数（标记物品 / 源网保留下限 / 端口缓存上限）、守恒要求、未决问题 |
+| [docs/naming.md](docs/naming.md) | **名字候选与可用性实测**（Modrinth 2026-11-13）：Osmosis / Customs / Membrane / Applied Interfaces …，含撞名排除表与命名规则 |
+| [docs/spec.md](docs/spec.md) | **需求规格 v0.2**：方块形态、两个连接面、方向切换、9 列×1 行配置槽三参数（标记物品 / 源网保留下限 / 端口缓存上限）、守恒要求、未决问题 |
 | [docs/design.md](docs/design.md) | 机制与架构：原版 IO 端口直读、跨网三方案、**§8 性能与开销约束**、**§9 缓存架构（推 vs 拉）**、待验证清单 V1–V12 |
 | [docs/versions.md](docs/versions.md) | 三条线钉死矩阵 + 实测环境（AQS 0.2.6）+ 本机依赖放置法 |
 | [docs/decisions.md](docs/decisions.md) | ADR（D-001…D-012） |
-| [docs/backlog.md](docs/backlog.md) | 未来功能（主动弹出/拉取的 ME 接口等），**不进 v1** |
+| [docs/backlog.md](docs/backlog.md) | 未来功能（主动弹出/拉取的 ME 接口、无限容纳量接口），**不进 v1** |
 | `PLAN.md` | 尚未创建：进入实现前由方案阶段（A）产出，B/C/D 共用 |
 
 ## 目录约定（沿用本工作区惯例）
