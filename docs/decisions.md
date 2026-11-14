@@ -82,11 +82,12 @@
 
 **候选与可用性实测**：见 `docs/naming.md`（Modrinth 2026-11-13）。
 
-- **首选 `Osmosis` / 「渗透」**（modid `ae_osmosis`）：Modrinth 零命中；"半透膜式跨网流动"同时覆盖方向、过滤、配额。
-- 次选 `Customs` / 「海关」（申报 + 配额 + 白名单的玩法隐喻，无同名 mod）。
-- 扩展优先 `Applied Interfaces` / 「应用接口」（描述性强、加方块不换名，但平庸）。
+- **首选 `AE Interfaces` / 「AE 接口」**（modid `ae_interfaces`）：三个已规划方块都是接口类设备，加方块也不过期、且不吹牛。
+- 次选 `AE NetIO` / 「AE 网络 IO」（modid `ae_netio`，Modrinth 0 命中）：中性，能覆盖以后混入的非接口方块。
+- 保底 `Interport` / 「跨网端口」（modid `ae_interport`，Modrinth 0 命中，现名）：只做两个端口类方块时可用。
+- ⛔ **隐喻派已否**（Osmosis / Customs / Membrane / Checkpoint）：用户 2026-11-13 "mod 规格比较小占不了多少内容"——隐喻名会 over-promise。
 
-**方块命名不受影响**：跨网 IO 端口仍叫「跨网络 IO 端口」，只是它变成 `ae_osmosis:interport` 这类 id 下的一个方块。
+**方块命名不受影响**：跨网 IO 端口仍叫「跨网络 IO 端口」，只是它变成 `ae_interfaces:interport` 这类 id 下的一个方块。
 
 **理由**：mod id 进存档后改名 = 破坏存档（`aaemonitor → aebackports` 前车之鉴）⇒ 必须在第一次 `build` 之前定稿。
 
