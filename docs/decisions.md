@@ -76,22 +76,17 @@
 
 ---
 
-### D-008 · **待定稿** · 名称（2026-11-13 更新：范围扩大，原方案作废）
+### D-008 · **已定（2026-11-13）** · 名称 = `ae_interfaces` / 「AE 接口」
 
-**现状**：不再用「跨网络 IO 端口」当 mod 名——那只是**第一个方块**的名字。mod 规划里有 3+ 个方块（跨网端口、主动推拉接口、无限容纳量接口、待想），名字必须是**主题级**的。
+**决策**：mod id **`ae_interfaces`**，显示名 **AE Interfaces** / 「AE 接口」；工程目录 `projects\ae-interfaces`；包 `com.cheesexiaolv.aeinterfaces`。
 
-**候选与可用性实测**：见 `docs/naming.md`（Modrinth 2026-11-13）。
+**理由**（用户拍板）：mod 规格小，不宜用隐喻名（Osmosis / Customs / Membrane 全部否掉：会 over-promise）；三个已规划方块（跨网 IO 端口 / 主动推拉接口 / 无限容量接口）本质都是"接口"，这个描述性名字的边界正好等于 mod 的边界，加方块不过期。
 
-- **首选 `AE Interfaces` / 「AE 接口」**（modid `ae_interfaces`）：三个已规划方块都是接口类设备，加方块也不过期、且不吹牛。
-- 次选 `AE NetIO` / 「AE 网络 IO」（modid `ae_netio`，Modrinth 0 命中）：中性，能覆盖以后混入的非接口方块。
-- 保底 `Interport` / 「跨网端口」（modid `ae_interport`，Modrinth 0 命中，现名）：只做两个端口类方块时可用。
-- ⛔ **隐喻派已否**（Osmosis / Customs / Membrane / Checkpoint）：用户 2026-11-13 "mod 规格比较小占不了多少内容"——隐喻名会 over-promise。
+**方块层**：mod 首方块仍叫「跨网络 IO 端口」（Cross-Network IO Port），id `ae_interfaces:interport`。
 
-**方块命名不受影响**：跨网 IO 端口仍叫「跨网络 IO 端口」，只是它变成 `ae_interfaces:interport` 这类 id 下的一个方块。
+**已同步（2026-11-13）**：`README`、`spec.md` §0、`build.gradle`、`gradle.properties`、`neoforge.mods.toml`、`AGENTS.md`、`docs/agents/ae-interfaces.md`，以及 Java 包名与资源路径（`assets/ae_interfaces/...`）。
 
-**理由**：mod id 进存档后改名 = 破坏存档（`aaemonitor → aebackports` 前车之鉴）⇒ 必须在第一次 `build` 之前定稿。
-
-**复核时机**：用户拍板时。定稿后要同步：`README` 身份表、`spec.md` §0、`design.md` 全文的 `ae_interport`、`AGENTS.md` 那一行、`docs/agents/ae-interport.md`。
+**代价**：mod id 已进代码与资源路径，再改名 = 破坏存档（先例 `aaemonitor → aebackports`）。
 
 ---
 
