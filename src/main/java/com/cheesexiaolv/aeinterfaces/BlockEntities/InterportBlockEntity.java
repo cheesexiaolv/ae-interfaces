@@ -7,6 +7,7 @@ import appeng.api.networking.IGridNodeListener;
 import appeng.api.networking.IManagedGridNode;
 import appeng.api.orientation.BlockOrientation;
 import appeng.api.util.AECableType;
+import appeng.api.util.INetworkToolAware;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
 import appeng.me.InWorldGridNode;
 import com.cheesexiaolv.aeinterfaces.AeInterfaces;
@@ -15,6 +16,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -36,7 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <p>验证：日志里 {@code sameGrid=false}，且 {@code getGridNode} 被 AE2 询问的记录出现。
  */
-public class InterportBlockEntity extends AENetworkedBlockEntity {
+public class InterportBlockEntity extends AENetworkedBlockEntity implements INetworkToolAware {
 
     /** 朝向不可用时的兜底（只在极端时序下会用到）。 */
     private static final Direction DEFAULT_FACING = Direction.NORTH;
@@ -166,6 +170,38 @@ public class InterportBlockEntity extends AENetworkedBlockEntity {
     public void onChunkUnloaded() {
         super.onChunkUnloaded();
         this.nodeB.destroy();
+    }
+
+    // ------------------------------------------------------------------ 状态查询（给玩家看的）
+
+    /**
+     * 一次可读的网络状态：两个连接面各自是否联网、各自网络里有多少节点、两者是否被合并。
+     * 这是玩家自查"我的方块到底连上没有"的正式入口（聊天栏 / 网络工具都用它）。
+     */
+    public Component describeNetwork() {
+        IGrid gridA = this.getMainNode().getGrid();
+        IGrid gridB = this.nodeB.getGrid();
+        boolean sameGrid = gridA != null && gridA == gridB;
+
+        String a = gridA == null ? "未联网" : "在线(" + gridA.size() + " 个节点)";
+        String b = gridB == null ? "未联网" : "在线(" + gridB.size() + " 个节点)";
+
+        return Component.literal("[AE 接口] 正面 " + this.sideA() + " = 网络 A：" + a
+                + "；背面 " + this.sideB() + " = 网络 B：" + b
+                + "；两网是否合并：" + (sameGrid ? "是（异常！）" : "否"));
+    }
+
+    /** AE2 网络工具（Network Tool）右键时，把状态打到聊天栏，而不是打开默认的网络元数据界面。 */
+    @Override
+    public boolean showNetworkInfo(UseOnContext context) {
+        if (context.getLevel().isClientSide()) {
+            return true;
+        }
+        Player player = context.getPlayer();
+        if (player != null) {
+            player.displayClientMessage(this.describeNetwork(), false);
+        }
+        return true;
     }
 
     // ------------------------------------------------------------------ 诊断日志

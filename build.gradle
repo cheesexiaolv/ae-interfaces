@@ -60,6 +60,7 @@ dependencies {
     runtimeOnly files("libs/ae2jeiintegration-${ae2jeiintegration_version}.jar")
     runtimeOnly files("libs/sodium-neoforge-${sodium_version}.jar")
     runtimeOnly files("libs/IMBlocker-${imblocker_file}.jar")
+    runtimeOnly files("libs/Jade-1.21.1-NeoForge-${jade_version}.jar")
 }
 
 // 只在 neoforge.mods.toml 上做占位符展开，其它资源文件原样复制。
