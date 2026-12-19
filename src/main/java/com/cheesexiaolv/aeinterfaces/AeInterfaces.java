@@ -11,7 +11,9 @@ import com.cheesexiaolv.aeinterfaces.command.InterportCommands;
 import com.cheesexiaolv.aeinterfaces.init.ModBlockEntities;
 import com.cheesexiaolv.aeinterfaces.init.ModBlocks;
 import com.cheesexiaolv.aeinterfaces.init.ModItems;
+import com.cheesexiaolv.aeinterfaces.menu.BlackHoleInterfaceMenu;
 import com.cheesexiaolv.aeinterfaces.menu.InterportMenu;
+import com.cheesexiaolv.aeinterfaces.menu.StockInterfaceMenu;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
@@ -53,8 +55,10 @@ public class AeInterfaces {
                     .build());
 
     public AeInterfaces(IEventBus modEventBus, ModContainer modContainer) {
-        // 触发 InterportMenu 静态初始化：MenuTypeBuilder.build(id) 会自行注册进 ae2: 命名空间
+        // 触发自定义 Menu 静态初始化：MenuTypeBuilder.build(id) 会自行注册进 ae2: 命名空间
         Objects.requireNonNull(InterportMenu.TYPE, "interport menu type");
+        Objects.requireNonNull(BlackHoleInterfaceMenu.TYPE, "black hole interface menu type");
+        Objects.requireNonNull(StockInterfaceMenu.TYPE, "stock interface menu type");
 
         ModBlocks.BLOCKS.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
@@ -130,13 +134,15 @@ public class AeInterfaces {
             AEBaseBlockEntity.registerBlockEntityItem(
                     ModBlockEntities.STOCK_INTERFACE.get(), ModBlocks.STOCK_INTERFACE.get().asItem());
 
-            // 升级卡登记：跨网络 IO 端口支持 3 张速度卡；两个新接口的提示里补齐合成卡/模糊卡说明
+            // 升级卡登记：跨网络 IO 端口（速度卡×3 + 红石卡×1）；两个新接口（合成卡/模糊卡，库存接口另含反相卡）
             Upgrades.add(AEItems.SPEED_CARD, ModBlocks.INTERPORT.get(), 3);
+            Upgrades.add(AEItems.REDSTONE_CARD, ModBlocks.INTERPORT.get(), 1);
             String interfaceGroup = GuiText.Interface.getTranslationKey();
             Upgrades.add(AEItems.CRAFTING_CARD, ModBlocks.BLACK_HOLE_INTERFACE.get(), 1, interfaceGroup);
             Upgrades.add(AEItems.FUZZY_CARD, ModBlocks.BLACK_HOLE_INTERFACE.get(), 1, interfaceGroup);
             Upgrades.add(AEItems.CRAFTING_CARD, ModBlocks.STOCK_INTERFACE.get(), 1, interfaceGroup);
             Upgrades.add(AEItems.FUZZY_CARD, ModBlocks.STOCK_INTERFACE.get(), 1, interfaceGroup);
+            Upgrades.add(AEItems.INVERTER_CARD, ModBlocks.STOCK_INTERFACE.get(), 1, interfaceGroup);
         });
     }
 }

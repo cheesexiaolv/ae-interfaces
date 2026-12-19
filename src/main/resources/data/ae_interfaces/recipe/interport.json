@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "a": {
+      "item": "ae2:fluix_glass_cable"
+    },
+    "b": {
+      "item": "ae2:interface"
+    },
+    "c": {
+      "item": "ae2:io_port"
+    },
+    "d": {
+      "tag": "c:ingots/iron"
+    },
+    "e": {
+      "item": "ae2:engineering_processor"
+    }
+  },
+  "pattern": [
+    "dad",
+    "bcb",
+    "ded"
+  ],
+  "result": {
+    "count": 1,
+    "id": "ae_interfaces:interport"
+  }
+}

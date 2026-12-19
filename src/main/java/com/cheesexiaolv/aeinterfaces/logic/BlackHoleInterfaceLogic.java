@@ -11,21 +11,28 @@ import appeng.core.definitions.AEBlocks;
 import appeng.helpers.InterfaceLogic;
 import appeng.helpers.InterfaceLogicHost;
 import appeng.helpers.externalstorage.GenericStackInv;
+import com.cheesexiaolv.aeinterfaces.init.ModBlocks;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
 /**
- * ME 黑洞接口逻辑：每槽可存放与配置 {@value BlackHoleConfigInv#SLOT_CAPACITY} 个物品/mB，
+ * ME 黑洞接口逻辑：36 格（2 页×18 格），每槽可存放与配置 {@value BlackHoleConfigInv#SLOT_CAPACITY} 个物品/mB，
  * 完整支持原版 ME 接口全部功能、升级卡及第三方 {@code InterfaceLogic} Mixin。
  */
 public class BlackHoleInterfaceLogic extends InterfaceLogic {
 
-    public static final int SLOT_COUNT = 9;
+    public static final int SLOT_COUNT = 36;
 
     public BlackHoleInterfaceLogic(IManagedGridNode gridNode, InterfaceLogicHost host) {
-        // 传入 AEBlocks.INTERFACE.asItem() 且不替换 upgrades，确保所有面向原版接口的升级卡与 Mixin 正常生效
         super(gridNode, host, AEBlocks.INTERFACE.asItem(), SLOT_COUNT);
+
+        int upgradeSlots = Math.max(4, this.getUpgrades().size());
+        CompatInterfaceUpgradeInventory compatUpgrades = new CompatInterfaceUpgradeInventory(
+                ModBlocks.BLACK_HOLE_INTERFACE.get().asItem(),
+                upgradeSlots,
+                () -> InterfaceLogicReflect.onUpgradesChanged(this));
+        InterfaceLogicReflect.setUpgrades(this, compatUpgrades);
 
         BlackHoleConfigInv config = new BlackHoleConfigInv(
                 null,

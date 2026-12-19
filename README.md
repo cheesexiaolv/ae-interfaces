@@ -6,11 +6,11 @@
 
 | ID | 名称 | 核心机制 |
 |---|---|---|
-| `ae_interfaces:interport` | 跨网络 IO 端口 | 双独立网格节点（正面 A / 背面 B，各占 1 频道，不合并两网）；9 槽配置（标记物品 / 源网保留下限 K / 缓存上限 C）；支持 3 张速度卡（256 × 2^n/tick）、A↔B 方向切换、严格守恒退回/掉落与 Jade/WTHIT 提示 |
-| `ae_interfaces:black_hole_interface` | ME 黑洞接口 | 继承原版 `InterfaceBlock` / `InterfaceLogic`；每槽容量与上限均为 `Integer.MAX_VALUE`（2,147,483,647），忽略物品最大堆叠数，可被 `IItemHandler` / `IFluidHandler` / `MEStorage` 自动化完整识别；拆方块优先退回 ME 网络防吞物 |
-| `ae_interfaces:stock_interface` | ME 库存接口 | 参考闪电科技 `OverloadedInterfaceLogic`；标记物品时不抽取物品，而是通过虚拟 `ProxiedStorageInv` 直接暴露 ME 网络实时库存供自动化交互（带重入保护、单 tick 缓存、模糊卡与合成卡自动补货）；拆方块绝不掉落/复制网络库存 |
+| `ae_interfaces:interport` | 跨网络 IO 端口 | 双独立网格节点（各占 1 频道，不合并两网）；支持全部 `AEKey`（物品/流体/化学品等）；GUI 6 面动态对接配置（A 面赛特斯蓝 / B 面福鲁伊克斯紫 `8×8` multipart 接口，撞面互换、一键复位）；9 槽配置（K/C 精确输入框 + 按单位滚轮调参）；升级槽 ×4（速度卡 ×3 + 红石卡 ×1）；A↔B 方向切换 + 推（直传）/拉（缓存挂载）模式 + 低频（`8.2K~65.5K op/s`）/高频（`10.2K~81.9K op/s`）双频率模式；严格守恒 |
+| `ae_interfaces:black_hole_interface` | ME 黑洞接口 | 36 格（2 页×18 格，AE2 原生风格翻页 GUI）；每槽手动点击/Shift 或自动化均可存放与识别最多 `Integer.MAX_VALUE`（2,147,483,647）个物品/mB；兼容原版/第三方 ME 接口升级卡；拆方块优先退回 ME 网络防吞物 |
+| `ae_interfaces:stock_interface` | ME 库存接口 | 复用 AE2 原生接口底图 + 扁平无底框模式图标开关（限额 / 反相保留 / 全量 `∞`）；标记物品不抽取、直接暴露实时库存，支持 GUI 内安全手动存取；支持反相卡/合成卡/模糊卡/第三方升级卡 |
 
-两个新接口均保留原版 `InterfaceLogic` 实例、`upgrades` 字段及 `AEBlocks.INTERFACE` 绑定，原生兼容原版界面、合成卡/模糊卡及针对 `InterfaceLogic` 的第三方 Mixin 升级卡。
+三个方块均已配备独立 GuideME 页面（中英文，GUI 左侧 `?` 按钮直达）与合成配方；两个新接口均保留原版 `InterfaceLogic` 实例、`upgrades` 字段及 `AEBlocks.INTERFACE` 绑定，原生兼容针对 `InterfaceLogic` 的第三方 Mixin 升级卡。
 
 ## 开发与构建
 

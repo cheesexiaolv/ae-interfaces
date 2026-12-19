@@ -1,23 +1,38 @@
 {
   "$schema": "schema.json",
+  "helpTopic": "ae_interfaces:interport.md",
   "includes": [
     "common/common.json",
-    "common/player_inventory.json"
+    "common/player_inventory.json",
+    "common/toolbox.json"
   ],
   "background": {
     "texture": "guis/ae_interfaces_interport.png",
-    "srcRect": [0, 0, 176, 166]
+    "srcRect": [0, 0, 176, 224]
   },
   "slots": {
     "CONFIG": {
       "left": 8,
       "top": 20,
       "grid": "BREAK_AFTER_9COLS"
-    },
-    "UPGRADE": {
-      "left": 114,
-      "top": 44,
-      "grid": "HORIZONTAL"
     }
+  },
+  "text": {
+    "dialog_title": {
+      "text": {
+        "translate": "block.ae_interfaces.interport"
+      },
+      "position": {
+        "left": 8,
+        "top": 6
+      }
+    }
+  },
+  "widgets": {
+    "keepInput":  { "left": 18,  "top": 45,  "width": 60, "height": 12 },
+    "applyKeep":  { "left": 82,  "top": 43,  "width": 28, "height": 16 },
+    "capInput":   { "left": 18,  "top": 69,  "width": 60, "height": 12 },
+    "applyCap":   { "left": 82,  "top": 67,  "width": 28, "height": 16 },
+    "resetSides": { "left": 116, "top": 103, "width": 52, "height": 20 }
   }
 }

@@ -1,8 +1,22 @@
 {
-  "variants": {
-    "facing=north": { "model": "ae_interfaces:block/interport" },
-    "facing=east": { "model": "ae_interfaces:block/interport", "y": 90 },
-    "facing=south": { "model": "ae_interfaces:block/interport", "y": 180 },
-    "facing=west": { "model": "ae_interfaces:block/interport", "y": 270 }
-  }
+  "multipart": [
+    { "when": { "facing": "north" }, "apply": { "model": "ae_interfaces:block/interport" } },
+    { "when": { "facing": "east"  }, "apply": { "model": "ae_interfaces:block/interport", "y": 90 } },
+    { "when": { "facing": "south" }, "apply": { "model": "ae_interfaces:block/interport", "y": 180 } },
+    { "when": { "facing": "west"  }, "apply": { "model": "ae_interfaces:block/interport", "y": 270 } },
+
+    { "when": { "side_a": "north" }, "apply": { "model": "ae_interfaces:block/interport_socket_a" } },
+    { "when": { "side_a": "east"  }, "apply": { "model": "ae_interfaces:block/interport_socket_a", "y": 90 } },
+    { "when": { "side_a": "south" }, "apply": { "model": "ae_interfaces:block/interport_socket_a", "y": 180 } },
+    { "when": { "side_a": "west"  }, "apply": { "model": "ae_interfaces:block/interport_socket_a", "y": 270 } },
+    { "when": { "side_a": "up"    }, "apply": { "model": "ae_interfaces:block/interport_socket_a", "x": 270 } },
+    { "when": { "side_a": "down"  }, "apply": { "model": "ae_interfaces:block/interport_socket_a", "x": 90 } },
+
+    { "when": { "side_b": "north" }, "apply": { "model": "ae_interfaces:block/interport_socket_b" } },
+    { "when": { "side_b": "east"  }, "apply": { "model": "ae_interfaces:block/interport_socket_b", "y": 90 } },
+    { "when": { "side_b": "south" }, "apply": { "model": "ae_interfaces:block/interport_socket_b", "y": 180 } },
+    { "when": { "side_b": "west"  }, "apply": { "model": "ae_interfaces:block/interport_socket_b", "y": 270 } },
+    { "when": { "side_b": "up"    }, "apply": { "model": "ae_interfaces:block/interport_socket_b", "x": 270 } },
+    { "when": { "side_b": "down"  }, "apply": { "model": "ae_interfaces:block/interport_socket_b", "x": 90 } }
+  ]
 }

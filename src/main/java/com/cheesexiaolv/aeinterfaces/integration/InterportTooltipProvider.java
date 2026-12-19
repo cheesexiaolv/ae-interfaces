@@ -4,22 +4,15 @@ import appeng.api.integrations.igtooltip.ClientRegistration;
 import appeng.api.integrations.igtooltip.CommonRegistration;
 import appeng.api.integrations.igtooltip.TooltipProvider;
 import com.cheesexiaolv.aeinterfaces.AeInterfaces;
-import com.cheesexiaolv.aeinterfaces.blockentity.InterportBlockEntity;
 import com.cheesexiaolv.aeinterfaces.block.InterportBlock;
+import com.cheesexiaolv.aeinterfaces.blockentity.InterportBlockEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Jade / WTHIT 适配：悬浮显示这个端口两面的网络归属与状态。
- *
- * <p>走的不是 Jade 原生 API，而是 **AE2 自己的 IGTooltip 扩展点**：
- * AE2 用 {@code ServiceLoader.load(TooltipProvider.class)} 发现附属实现
- * （19.2.17 {@code appeng/integration/modules/igtooltip/TooltipProviders.java:LOADER}），
- * 再由它的 Jade / WTHIT 模块桥接过去。所以本类只需要实现 AE2 的接口 +
- * {@code META-INF/services/appeng.api.integrations.igtooltip.TooltipProvider} 一行清单，
- * **不依赖任何 Jade 类**（Jade 没装时这段代码根本不会被调用）。
+ * Jade / WTHIT 适配：通过 AE2 {@code IGTooltip} 扩展点精简显示端口两面状态、方向、模式与频率。
  */
 public final class InterportTooltipProvider implements TooltipProvider {
 
@@ -40,14 +33,25 @@ public final class InterportTooltipProvider implements TooltipProvider {
                     if (tag == null || !tag.contains("sideA")) {
                         return;
                     }
-                    tooltip.addLine(Component.literal("网络 A（正面 " + tag.getString("sideA") + "）："
+                    tooltip.addLine(Component.literal("网络 A（" + tag.getString("sideA") + "）："
                             + status(tag, "a")).withStyle(ChatFormatting.GRAY));
-                    tooltip.addLine(Component.literal("网络 B（背面 " + tag.getString("sideB") + "）："
+                    tooltip.addLine(Component.literal("网络 B（" + tag.getString("sideB") + "）："
                             + status(tag, "b")).withStyle(ChatFormatting.GRAY));
                     if (tag.getBoolean("same")) {
                         tooltip.addLine(Component.literal("⚠ 两网被合并（异常）").withStyle(ChatFormatting.RED));
                     }
-                    tooltip.addLine(Component.literal("频道消耗：A 1 / B 1").withStyle(ChatFormatting.DARK_GRAY));
+                    String mode = tag.getString("mode");
+                    long buffered = tag.getLong("buffered");
+                    String freq = tag.contains("freq") ? " · " + tag.getString("freq") : "";
+                    String bufPart = (buffered > 0L || "拉".equals(mode)) ? " · 缓存：" + buffered : "";
+                    tooltip.addLine(Component.literal("方向：" + tag.getString("dir")
+                            + " · 模式：" + mode
+                            + freq
+                            + bufPart)
+                            .withStyle(ChatFormatting.AQUA));
+                    if (tag.getBoolean("rsOff")) {
+                        tooltip.addLine(Component.literal("红石信号停机").withStyle(ChatFormatting.RED));
+                    }
                 });
     }
 
@@ -55,7 +59,6 @@ public final class InterportTooltipProvider implements TooltipProvider {
         if (!tag.getBoolean(prefix + "Online")) {
             return "未联网";
         }
-        String channel = tag.getBoolean(prefix + "Active") ? "已获得频道" : "无频道/未供电";
-        return "在线 · " + tag.getInt(prefix + "Size") + " 个节点 · " + channel;
+        return tag.getBoolean(prefix + "Active") ? "在线" : "无频道/未供电";
     }
 }

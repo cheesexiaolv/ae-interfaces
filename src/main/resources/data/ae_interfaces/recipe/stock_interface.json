@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "a": {
+      "tag": "c:ingots/iron"
+    },
+    "b": {
+      "item": "ae2:storage_bus"
+    },
+    "c": {
+      "item": "ae2:formation_core"
+    },
+    "d": {
+      "item": "ae2:interface"
+    },
+    "e": {
+      "item": "ae2:annihilation_core"
+    },
+    "f": {
+      "item": "ae2:calculation_processor"
+    }
+  },
+  "pattern": [
+    "aba",
+    "cde",
+    "afa"
+  ],
+  "result": {
+    "count": 1,
+    "id": "ae_interfaces:stock_interface"
+  }
+}

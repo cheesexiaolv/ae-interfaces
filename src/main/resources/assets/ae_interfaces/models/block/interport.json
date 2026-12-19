@@ -1,10 +1,13 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "front": "ae2:block/io_port_front_off",
-    "side": "ae2:block/io_port_side",
-    "top": "ae2:block/io_port_top",
-    "particle": "ae2:block/io_port_side"
+    "front": "ae_interfaces:block/interport_front",
+    "back": "ae_interfaces:block/interport_back",
+    "west": "ae_interfaces:block/interport_west",
+    "east": "ae_interfaces:block/interport_east",
+    "top": "ae_interfaces:block/interport_top",
+    "bottom": "ae_interfaces:block/interport_bottom",
+    "particle": "ae_interfaces:block/interport_front"
   },
   "elements": [
     {
@@ -12,11 +15,11 @@
       "to": [16, 16, 16],
       "faces": {
         "north": { "texture": "#front" },
-        "east": { "texture": "#side" },
-        "south": { "texture": "#side" },
-        "west": { "texture": "#side" },
+        "east": { "texture": "#east" },
+        "south": { "texture": "#back" },
+        "west": { "texture": "#west" },
         "up": { "texture": "#top" },
-        "down": { "texture": "#side" }
+        "down": { "texture": "#bottom" }
       }
     }
   ],
