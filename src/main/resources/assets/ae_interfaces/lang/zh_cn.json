@@ -2,5 +2,11 @@
   "itemGroup.ae_interfaces": "AE 接口",
   "block.ae_interfaces.interport": "跨网络 IO 端口",
   "item.ae_interfaces.interport": "跨网络 IO 端口",
-  "block.ae_interfaces.interport.tooltip": "正面（朝向放置者）= 网络 A，背面 = 网络 B"
+  "block.ae_interfaces.interport.tooltip": "正面（朝向放置者）= 网络 A，背面 = 网络 B",
+  "block.ae_interfaces.black_hole_interface": "ME 黑洞接口",
+  "item.ae_interfaces.black_hole_interface": "ME 黑洞接口",
+  "block.ae_interfaces.black_hole_interface.tooltip": "每槽可存储并向自动化完整暴露最多 2,147,483,647 个物品/mB，兼容原版 ME 接口功能与升级卡",
+  "block.ae_interfaces.stock_interface": "ME 库存接口",
+  "item.ae_interfaces.stock_interface": "ME 库存接口",
+  "block.ae_interfaces.stock_interface.tooltip": "不抽取物品，直接实时暴露网络中被标记物品的库存以供自动化交互"
 }

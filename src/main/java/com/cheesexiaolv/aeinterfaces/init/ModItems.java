@@ -1,4 +1,4 @@
-package com.cheesexiaolv.aeinterfaces.Init;
+package com.cheesexiaolv.aeinterfaces.init;
 
 import com.cheesexiaolv.aeinterfaces.AeInterfaces;
 import net.minecraft.world.item.BlockItem;
@@ -13,4 +13,10 @@ public final class ModItems {
 
     public static final DeferredItem<BlockItem> INTERPORT =
             ITEMS.registerSimpleBlockItem("interport", ModBlocks.INTERPORT);
+
+    public static final DeferredItem<BlockItem> BLACK_HOLE_INTERFACE =
+            ITEMS.registerSimpleBlockItem("black_hole_interface", ModBlocks.BLACK_HOLE_INTERFACE);
+
+    public static final DeferredItem<BlockItem> STOCK_INTERFACE =
+            ITEMS.registerSimpleBlockItem("stock_interface", ModBlocks.STOCK_INTERFACE);
 }

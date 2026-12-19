@@ -1,7 +1,7 @@
 package com.cheesexiaolv.aeinterfaces.command;
 
 import appeng.api.stacks.AEItemKey;
-import com.cheesexiaolv.aeinterfaces.BlockEntities.InterportBlockEntity;
+import com.cheesexiaolv.aeinterfaces.blockentity.InterportBlockEntity;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;

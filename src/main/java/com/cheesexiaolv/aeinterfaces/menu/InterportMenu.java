@@ -6,19 +6,14 @@ import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
 import appeng.menu.slot.FakeSlot;
 import appeng.menu.slot.RestrictedInputSlot;
-import com.cheesexiaolv.aeinterfaces.BlockEntities.InterportBlockEntity;
+import com.cheesexiaolv.aeinterfaces.blockentity.InterportBlockEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
-import net.minecraft.world.item.ItemStack;
 
 /**
- * 端口的配置界面（9 槽 × {标记物品, K, C} + 方向）。
+ * 跨网络 IO 端口配置界面（9 个 {@link FakeSlot} 配置槽 + 3 个速度卡升级槽 + K/C 与方向操作）。
  *
- * <p>设计取舍：**不注册 FakeSlot**，配置槽由客户端屏幕自己画、自己命中测试，
- * 改配置时只把「槽位下标 / 增减量」发给服务端，物品从 {@code getCarried()} 取——
- * 这样不用把 ItemStack 塞进网络包（AE2 的 client action 用的是无 registry 的 FriendlyByteBuf）。
- *
- * <p>界面坐标来自 {@code assets/ae2/screens/interport.json} + {@code guis/ae_interfaces_interport.png}。
+ * <p>界面布局见 {@code assets/ae2/screens/interport.json} 与 {@code guis/ae_interfaces_interport.png}。
  */
 public class InterportMenu extends AEBaseMenu {
 
@@ -35,13 +30,11 @@ public class InterportMenu extends AEBaseMenu {
     public InterportMenu(int id, Inventory playerInventory, InterportBlockEntity host) {
         super(TYPE, id, playerInventory, host);
 
-        // 9 个配置槽：FakeSlot = "只记物品、不真正存"的 AE2 假槽，点击/拖入由 AE2 处理。
         if (this.getBlockEntity() instanceof InterportBlockEntity port) {
             var configInv = port.getConfigInventory();
             for (int i = 0; i < InterportBlockEntity.SLOTS; i++) {
                 this.addSlot(new FakeSlot(configInv, i), SlotSemantics.CONFIG);
             }
-            // 升级槽：速度卡 ×3
             var upgrades = port.getUpgrades();
             for (int i = 0; i < upgrades.size(); i++) {
                 this.addSlot(new RestrictedInputSlot(RestrictedInputSlot.PlacableItemType.UPGRADES, upgrades, i),
@@ -70,21 +63,13 @@ public class InterportMenu extends AEBaseMenu {
         super.broadcastChanges();
     }
 
-    private void handleSetSlot(Integer slot) {
-        if (!(this.getBlockEntity() instanceof InterportBlockEntity port)) {
-            return;
-        }
-        ItemStack carried = this.getCarried();
-        port.setSlotFromStack(slot, carried);
-    }
-
     private void handleClearSlot(Integer slot) {
         if (this.getBlockEntity() instanceof InterportBlockEntity port) {
             port.clearSlot(slot);
         }
     }
 
-    /** 参数格式 "槽下标:字段:k 或 c:增量"。 */
+    /** 参数格式 "槽下标:字段(k|c):增量"。 */
     private void handleAdjust(String payload) {
         if (!(this.getBlockEntity() instanceof InterportBlockEntity port)) {
             return;
@@ -112,8 +97,6 @@ public class InterportMenu extends AEBaseMenu {
                     : InterportBlockEntity.TransferDirection.A_TO_B);
         }
     }
-
-    // ---- 给屏幕用的公开入口（屏幕不能直接调 protected 的 sendClientAction）----
 
     public void clearSlot(int slot) {
         this.sendClientAction("clearSlot", slot);

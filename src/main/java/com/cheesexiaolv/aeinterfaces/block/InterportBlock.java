@@ -1,11 +1,11 @@
-package com.cheesexiaolv.aeinterfaces.Blocks;
+package com.cheesexiaolv.aeinterfaces.block;
 
 import appeng.api.orientation.IOrientationStrategy;
 import appeng.api.orientation.OrientationStrategies;
 import appeng.block.AEBaseEntityBlock;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
-import com.cheesexiaolv.aeinterfaces.BlockEntities.InterportBlockEntity;
+import com.cheesexiaolv.aeinterfaces.blockentity.InterportBlockEntity;
 import com.cheesexiaolv.aeinterfaces.menu.InterportMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionResult;

@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "ae_interfaces:block/black_hole_interface"
+    }
+  }
+}

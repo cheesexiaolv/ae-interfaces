@@ -2,7 +2,7 @@ package com.cheesexiaolv.aeinterfaces.client;
 
 import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.style.ScreenStyle;
-import com.cheesexiaolv.aeinterfaces.BlockEntities.InterportBlockEntity;
+import com.cheesexiaolv.aeinterfaces.blockentity.InterportBlockEntity;
 import com.cheesexiaolv.aeinterfaces.menu.InterportMenu;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;

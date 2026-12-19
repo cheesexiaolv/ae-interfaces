@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "ae_interfaces:block/black_hole_interface"
+  }
+}
